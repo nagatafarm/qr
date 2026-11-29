@@ -2329,12 +2329,10 @@ function bindFbar() {
 function findRowsHtml() {
   const list = findList(), max = 60;
   return (list.slice(0, max).map(p => {
-    const nx = nextStep(p);
     const hits = findHits(p).map(x => `<span class="fhit">${esc(Number(x.d.slice(0, 2)) + '/' + Number(x.d.slice(3)) + ' ' + x.m)}</span>`).join('');
     return `<button type="button" class="task findrow" data-open="${esc(p.id)}"><div class="body">
       <div class="nm">${esc(planName(p))} <span class="muted">${esc(p.id)}</span>${hits}</div>
-      ${stepperHtml(p, 'mini')}
-      <div class="fs">${nx ? '次の作業：' + esc(fullTask(nx, '：')) : pestOn() ? '次の作業：薬散' : '<span class="ok">すべて完了</span>'}</div></div></button>`;
+      ${stepperHtml(p, 'mini')}</div></button>`;
   }).join('') || '<div class="empty">当てはまる計画がありません</div>') +
     (list.length > max ? `<p class="muted">${list.length}件のうち、はじめの${max}件を出しています。絞り込みや、探す文字でしぼってください。</p>` : '');
 }
