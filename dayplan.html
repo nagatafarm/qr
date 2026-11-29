@@ -12,6 +12,8 @@
 //   「予定を送る」で、窓口（1日の予定.gs）がスケジュール用のスプレッドシートの「1日の予定」シートに残す。
 //   ホワイトボードの枠の作業を送ると、その枠の「人」に名前が入る。計画担当は「全員の一覧」で、全員の予定を1枚で見る。
 //   人の割り振り表で名前・予定を押すと ?d=日&of=名前 で開く。ほかの人の予定は見るだけ（ダイヤル・ボタン・「予定を送る」を出さない。2026-11-29）。
+//   自分の予定には「コピーして入れる」（前の日・先週の同じ曜日の予定を、まるごと入れる。送るのは自分で。2026-11-29）。
+//   自分の予定は「日 ／ 7日 ／ 月」で切りかえる。7日・月は、出した予定を見るだけ（日を押すと「日」で直す。2026-11-29）。
 (function () {
   const q = location.search, embed = /[?&]embed=1(&|$)/.test(q), test = /[?&]mock=1(&|$)/.test(q);
   if (!embed && !test && window.top === window.self) { location.replace('index.html?go=dayplan'); return; }
@@ -75,6 +77,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); out
 .staff.ro .tbtn, .staff.ro .lane, .staff.ro .blk { cursor: default; }
 .staff .hint a.back { color: var(--brand-d); font-weight: 700; }
 .sentat.dirty { color: var(--warn); font-weight: 700; }
+/* コピーして入れる（前の日・先週の同じ曜日の予定を、まるごと） */
+.copy { display: grid; gap: 4px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.copy .lbl { font-size: 12px; color: var(--mut); }
+.btn.cp { display: grid; text-align: left; font-size: 13px; min-height: 36px; padding: 6px 12px; }
+.btn.cp small { font-size: 11px; color: var(--mut); }
 
 .tl { background: var(--card); border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-columns: 46px 1fr; overflow: hidden; padding: 8px 0; }
 .hours { position: relative; }
@@ -150,6 +157,30 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); out
 .board .blk b { font-size: 12px; padding-right: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--mut); }
 .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 4px; vertical-align: -1px; }
+/* 自分の予定の 7日・月（見るだけ。日を押すと、その日を「日」で直す） */
+.rng { display: grid; gap: 12px; }
+.rng .who h2 { font-size: 19px; margin: 0; }
+.board.wk .grid { grid-template-columns: 40px repeat(7, minmax(64px, 1fr)); }
+.board.wk .colh { font: inherit; font-size: 12px; color: inherit; text-align: left; background: var(--card); border: 0; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); cursor: pointer; }
+.board.wk .colh.today { background: var(--brand-l); }
+.board.wk .lane { cursor: pointer; }
+.board.wk .lane.miss::after { content: "予定なし"; }
+.board.wk .blk .t { display: none; }
+.board.wk .blk b { font-size: 11px; }
+.mon { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mon .mh, .mon .mg { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.mon .mh span { font-size: 11px; color: var(--mut); text-align: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.rng .sun { color: #d33; } .rng .sat { color: #1a5fb4; }
+.mc { font: inherit; color: inherit; background: var(--card); border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-height: 96px; padding: 3px 4px; display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; min-width: 0; overflow: hidden; }
+.mc:nth-child(7n) { border-right: 0; }
+.mc.none { background: var(--off); }
+.mc.out { opacity: .4; }
+.mc .dn { font-size: 12px; font-weight: 700; align-self: flex-start; padding: 0 5px; border-radius: 999px; }
+.mc.today .dn { background: var(--brand); color: #fff; }
+.mc .tm { font-size: 10px; font-variant-numeric: tabular-nums; }
+.mc .ov { font-size: 10px; color: var(--warn); font-weight: 700; white-space: nowrap; overflow: hidden; }
+.mc i { font-style: normal; font-size: 10px; background: var(--c); color: #fff; border-radius: 4px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc .more { font-size: 10px; color: var(--mut); }
 @media (max-width: 480px) { .need .r { grid-template-columns: 64px 1fr 88px; } .tbtn b { font-size: 22px; } }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(20px); opacity: .6; } } }
 </style>
@@ -160,6 +191,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); out
   <button type="button" id="today">今日</button><button type="button" id="prev" aria-label="前の日">‹</button><button type="button" id="next" aria-label="次の日">›</button>
   <span class="ttl" id="ttl"></span>
   <span class="tabs" id="tabs" hidden><button type="button" id="t-staff" class="on">自分の予定</button><button type="button" id="t-admin">全員の一覧</button></span>
+  <span class="tabs" id="spans" hidden><button type="button" data-span="day">日</button><button type="button" data-span="week">7日</button><button type="button" data-span="month">月</button></span>
   <span class="sp"></span>
   <span class="vsw"><a href="index.html?go=calendar">カレンダー</a><a href="index.html?go=whiteboard">ホワイトボード</a><a href="index.html?go=schedule">人の割り振り表</a><a href="index.html?go=dayplan" class="on">1日の予定</a></span>
 </div>
@@ -190,6 +222,7 @@ const workMin = blocks => blocks.reduce((n, b) => n + (b.e - b.s) - breakIn(b.s,
 // 人の割り振り表から開いたとき：?d=その日、?of=ほかの人の名前（見るだけ。直す口は窓口が本人の行だけにしている）
 const QP = new URLSearchParams(location.search), OF = (QP.get('of') || '').trim();
 let D = /^\d{4}-\d{2}-\d{2}$/.test(QP.get('d') || '') ? QP.get('d') : localToday(), X = null, view = 'staff', mine = null, nextId = 1, dirty = false, busy = false;
+let CP = { d: '', has: {}, busy: '' };   // コピーして入れる：has[日] … その日に自分の予定があるか（true / false。まだ分からなければ無し）
 
 // ---- 読む ----
 async function load(d) {
@@ -213,13 +246,15 @@ async function load(d) {
   const m = X.mine;
   mine = m ? { start: m.s, end: m.e, blocks: m.blocks.map(b => Object.assign({ id: nextId++ }, b)), at: m.at } : { start: DEF_START, end: TEIJI, blocks: [], at: '' };
   dirty = false;
+  CP = { d: X.d, has: {}, busy: '' };
+  if (!X.of) prefetchCopy();
   draw();
 }
 
 // ---- 時間の帯 ----
 const taskOf = b => ({ t: b.t, st: b.st || 'その他', src: b.src || '', pl: b.pl || '' });
-function laneHtml(blocks, start, end, from, to, admin) {
-  const y = m => (m - from) / 60 * H();
+function laneHtml(blocks, start, end, from, to, admin, hh) {
+  const y = m => (m - from) / 60 * (hh || H());   // hh：1時間の高さ（7日はせまくする）
   let s = '';
   for (let m = from; m <= to; m += 30) s += `<div class="hl${m % 60 ? ' half' : ''}" style="top:${y(m)}px"></div>`;
   if (start > from) s += `<div class="offt" style="top:0;height:${y(start)}px"></div>`;
@@ -231,7 +266,7 @@ function laneHtml(blocks, start, end, from, to, admin) {
   });
   return s;
 }
-function hoursHtml(from, to) { let s = ''; for (let m = Math.ceil(from / 60) * 60; m < to; m += 60) s += `<div style="top:${(m - from) / 60 * H()}px">${fmt(m)}</div>`; return s; }
+function hoursHtml(from, to, hh) { let s = ''; for (let m = Math.ceil(from / 60) * 60; m < to; m += 60) s += `<div style="top:${(m - from) / 60 * (hh || H())}px">${fmt(m)}</div>`; return s; }
 // 帯の範囲：勤務の始まり〜終わり（入れた作業がはみ出していれば、そこまで）。1時間の区切りにそろえる
 const rangeOf = (start, end, blocks) => {
   const a = Math.min(start, ...blocks.map(b => b.s)), z = Math.max(end, ...blocks.map(b => b.e));
@@ -258,6 +293,7 @@ function drawStaff() {
         <button type="button" class="btn main big" id="teiji"${mine.end === TEIJI ? ' disabled' : ''}>定時で終わる（${fmt(TEIJI)}）</button>
         <button type="button" class="btn" id="plus">＋30分（残業）</button>
       </div>
+      <div class="copy" id="copy"></div>
       <p class="hint">時刻を押すと、ダイヤルで変えられます。空いている時間を押すと、その時間の作業を入れられます。入れた作業を押すと、時間を変える・消すができます。</p>
     </div>
     <div class="tl"><div class="hours" style="height:${(to - from) / 60 * H()}px">${hoursHtml(from, to)}</div><div class="lane" id="lane" style="height:${(to - from) / 60 * H()}px">${laneHtml(mine.blocks, mine.start, mine.end, from, to, false)}</div></div>
@@ -269,6 +305,7 @@ function drawStaff() {
   document.getElementById('b-start').onclick = () => openDay();
   document.getElementById('b-end').onclick = () => openDay();
   document.getElementById('send').onclick = send;
+  drawCopy();
   document.getElementById('lane').onclick = ev => {
     const b = ev.target.closest('.blk');
     if (b && b.classList.contains('brk')) return;
@@ -280,6 +317,77 @@ function drawStaff() {
   };
 }
 function changed() { dirty = true; drawStaff(); }
+
+// ---- コピーして入れる（2026-11-29）：前の日（見ている日の1日前）・先週の同じ曜日（7日前）の、自分の予定をまるごと ----
+//   予定があるかは、見ている日を開いたときに1回だけ確かめる（api=dayplans。軽い）。押したら、その日の中身を読む（api=dayplan。枠の印 k も来る）。
+//   入れるだけで、送らない（「予定を送る」で残る）。ホワイトボードの枠・カレンダーの工程・メモは、この日の候補に同じもの（k）があるときだけ、つないだまま。
+//   ない作業は、同じ名前・工程・場所の「一覧にない作業」にする（ほかの日の枠に名前が入らないように）。
+const WD = '日月火水木金土';
+const wdOf = k => WD[new Date(Date.parse(k + 'T00:00:00Z')).getUTCDay()];
+const md = k => Number(k.slice(5, 7)) + '/' + Number(k.slice(8, 10));
+function prefetchCopy() {
+  const cp = CP, y = addDays(cp.d, -1), w = addDays(cp.d, -7);
+  if (MOCK) { if (X.days) [y, w].forEach(k => { cp.has[k] = !!X.days[k]; }); return; }
+  callApi('api=dayplans&from=' + w + '&to=' + y).then(r => {
+    const got = {};
+    (r.rows || []).forEach(x => { if (x.name === X.me) got[x.d] = true; });
+    [y, w].forEach(k => { cp.has[k] = !!got[k]; });
+    if (cp === CP) drawCopy();
+  }).catch(() => {});   // 確かめられなければ、押したときに分かる
+}
+function drawCopy() {
+  const el = document.getElementById('copy');
+  if (!el || !X) return;
+  const y = addDays(X.d, -1), w = addDays(X.d, -7);
+  const one = (k, label) => {
+    const no = CP.has[k] === false;
+    return `<button type="button" class="btn cp" data-cp="${k}"${no || CP.busy ? ' disabled' : ''}>${CP.busy === k ? '読み込んでいます…' : label}${no ? '<small>その日の予定はありません</small>' : ''}</button>`;
+  };
+  el.innerHTML = `<span class="lbl">コピーして入れる（その日の予定を、まるごと）</span><div class="btns">
+    ${one(y, (X.d === X.today ? '昨日' : '前の日') + '（' + md(y) + ' ' + wdOf(y) + '）と同じ')}${one(w, '先週の' + wdOf(w) + '曜（' + md(w) + '）と同じ')}</div>`;
+  el.querySelectorAll('[data-cp]').forEach(b => { b.onclick = () => copyFrom(b.dataset.cp); });
+}
+// ほかの日の作業を、この日の作業にする
+function copyBlocks(list) {
+  const tk = {};
+  (X.tasks || []).forEach(t => { tk[t.k] = t; });
+  return (list || []).filter(b => b.e > b.s && b.t).map(b => {
+    const t = b.k && b.k !== 'x' ? tk[b.k] : null;
+    if (t) return { id: nextId++, s: b.s, e: b.e, k: t.k, t: t.t, st: t.s, src: t.src, pl: t.pl || '' };
+    return { id: nextId++, s: b.s, e: b.e, k: 'x', t: b.t, st: b.st || 'その他', src: '', pl: b.pl || '' };
+  });
+}
+async function copyFrom(k) {
+  const cp = CP;
+  if (cp.busy || busy) return;
+  cp.busy = k; drawCopy();
+  let p;
+  try {
+    p = MOCK ? (X.days || {})[k] || null : (await callApi('api=dayplan&d=' + encodeURIComponent(k))).mine;
+  } catch (e) {
+    cp.busy = '';
+    if (cp === CP) { drawCopy(); toast(e.message || '読み込めませんでした'); }
+    return;
+  }
+  cp.busy = '';
+  if (cp !== CP || view !== 'staff') return;   // 読んでいる間に、ほかの日・全員の一覧へ移った
+  cp.has[k] = !!p;
+  drawCopy();
+  if (!p) return toast(md(k) + '（' + wdOf(k) + '）の予定はありません');
+  const go = () => {
+    const s = p.s >= 0 ? p.s : DEF_START, e = p.e > s ? p.e : TEIJI;
+    const blocks = copyBlocks(p.blocks), cut = (p.blocks || []).some(b => /^w:/.test(b.k || '') && !(X.tasks || []).some(t => t.k === b.k));
+    mine.start = Math.min(s, ...blocks.map(b => b.s)); mine.end = Math.max(e, ...blocks.map(b => b.e)); mine.blocks = blocks;
+    changed();
+    toast(md(k) + ' の予定を入れました。' + (cut ? 'ほかの日のホワイトボードの枠は、ふつうの作業にしました。' : '') + '「' + (mine.at ? '直して送る' : '予定を送る') + '」で残ります');
+  };
+  if (!mine.blocks.length) return go();
+  const el = sheetEl(`<h3>いま入っている予定を置きかえますか</h3>
+    <p class="hint">いまの作業 ${mine.blocks.length}つを消して、${md(k)}（${wdOf(k)}）の予定（${fmt(p.s)}〜${fmt(p.e)}・作業 ${(p.blocks || []).length}つ）を入れます。送るまでは、どこにも残りません。</p>
+    <div class="row"><button type="button" class="btn" id="c-x">やめる</button><button type="button" class="btn main" id="c-ok">置きかえる</button></div>`);
+  el.querySelector('#c-x').onclick = () => el.remove();
+  el.querySelector('#c-ok').onclick = () => { el.remove(); if (cp === CP) go(); };
+}
 function setDay(start, end) {
   mine.start = start; mine.end = end;
   mine.blocks = mine.blocks.map(b => Object.assign({}, b, { s: Math.max(b.s, start), e: Math.min(b.e, end) })).filter(b => b.e > b.s);
@@ -291,7 +399,7 @@ async function send() {
   busy = true; drawStaff();
   try {
     const r = await postApi({ action: 'dayplan', d: D, s: mine.start, e: mine.end, blocks: mine.blocks.map(b => ({ s: b.s, e: b.e, t: b.t, k: b.k, st: b.st, src: b.src, pl: b.pl })) });
-    mine.at = r.at; dirty = false;
+    mine.at = r.at; dirty = false; RC = {};
     toast(r.joined && r.joined.length ? '送りました。ホワイトボードの「' + r.joined.join('」「') + '」に、名前を入れました' : '送りました');
   } catch (e) {
     toast(e.message || '送れませんでした');
@@ -469,7 +577,102 @@ function draw() {
   if (!X) return;
   document.getElementById('t-staff').classList.toggle('on', view === 'staff');
   document.getElementById('t-admin').classList.toggle('on', view === 'admin');
-  view === 'other' ? drawOther() : view === 'staff' ? drawStaff() : drawAdmin();
+  document.getElementById('spans').hidden = view !== 'staff';
+  document.querySelectorAll('#spans [data-span]').forEach(b => b.classList.toggle('on', b.dataset.span === span));
+  const rng = view === 'staff' && span !== 'day', r = rng ? rangeDays() : null;
+  document.getElementById('ttl').textContent = !rng ? X.label + (X.d === X.today ? ' 今日' : '') : span === 'week' ? md(r.a) + '〜' + md(r.z) : Number(r.f.slice(0, 4)) + '年' + Number(r.f.slice(5, 7)) + '月';
+  const un = !rng ? '日' : span === 'week' ? '週' : '月';
+  document.getElementById('prev').setAttribute('aria-label', '前の' + un); document.getElementById('next').setAttribute('aria-label', '次の' + un);
+  view === 'other' ? drawOther() : view === 'admin' ? drawAdmin() : rng ? drawRange() : drawStaff();
+}
+
+// ---- 自分の予定の 7日・月（2026-11-29）：出した予定を見るだけ。日を押すと「日」でその日を直す ----
+//   読むのは api=dayplans（その間の全員の予定。社員だけ・63日まで）から、自分（X.me）の行だけ。
+//   週の始まりは、カレンダーと同じ（カレンダーの「週の始まり」の設定。はじめは日曜）。選んだ表示（日・7日・月）は、このブラウザに覚える。
+const SPANS = { day: 1, week: 1, month: 1 };
+let span = (() => { try { const v = localStorage.getItem('qrdemo.dpSpan'); return SPANS[v] ? v : 'day'; } catch (e) { return 'day'; } })();
+let RC = {};   // 読んだ期間：'始まり|終わり' → { 日: 自分の行 }
+const WK0 = (() => { try { const v = localStorage.getItem('qrdemo.calDow') || ''; return /^[0-6]$/.test(v) ? Number(v) : 0; } catch (e) { return 0; } })();
+const dowOf = k => new Date(Date.parse(k + 'T00:00:00Z')).getUTCDay();
+const weekOf = k => addDays(k, -((dowOf(k) - WK0 + 7) % 7));
+const monthAdd = (k, n) => {   // n か月先の同じ日（ない日は、その月の終わり）
+  let y = Number(k.slice(0, 4)), m = Number(k.slice(5, 7)) - 1 + n;
+  y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(Math.min(Number(k.slice(8, 10)), last)).padStart(2, '0');
+};
+function rangeDays() {
+  if (span === 'week') { const a = weekOf(D); return { a, z: addDays(a, 6) }; }
+  const f = D.slice(0, 8) + '01', l = addDays(monthAdd(f, 1), -1), a = weekOf(f);
+  return { a, z: addDays(weekOf(l), 6), f, l };
+}
+async function drawRange() {
+  const r = rangeDays(), key = r.a + '|' + r.z, main = document.getElementById('main');
+  if (!RC[key]) {
+    main.innerHTML = '<p class="msg">読み込んでいます…</p>';
+    let rows;
+    try {
+      rows = MOCK ? Object.keys(X.days || {}).map(d => Object.assign({ d, name: X.me }, X.days[d])) : (await callApi('api=dayplans&from=' + r.a + '&to=' + r.z)).rows || [];
+    } catch (e) {
+      if (view === 'staff' && span !== 'day' && rangeDays().a === r.a) main.innerHTML = `<p class="msg">${esc(e.message || '読み込めませんでした')}</p>`;
+      return;
+    }
+    const m = {};
+    rows.forEach(x => { if (x.name === X.me && x.s >= 0 && x.e > x.s) m[x.d] = x; });
+    RC[key] = m;
+    if (view !== 'staff' || span === 'day') return;
+    const n = rangeDays(); if (n.a + '|' + n.z !== key) return;   // 読んでいる間に、ほかの週・月へ移った
+  }
+  span === 'week' ? drawWeek(r, RC[key]) : drawMonth(r, RC[key]);
+  main.querySelectorAll('[data-day]').forEach(el => { el.onclick = () => openDate(el.dataset.day); });
+}
+// 7日：日ごとの細い時間の帯（全員の一覧と同じ形を、せまく）
+function drawWeek(r, m) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(r.a, i)), got = days.map(d => m[d]).filter(Boolean);
+  const from = got.length ? Math.floor(Math.min(...got.map(p => Math.min(p.s, ...p.blocks.map(b => b.s)))) / 60) * 60 : DEF_START;
+  const to = got.length ? Math.ceil(Math.max(...got.map(p => Math.max(p.e, ...p.blocks.map(b => b.e)))) / 60) * 60 : Math.ceil(TEIJI / 60) * 60;
+  const hh = 34, ht = (to - from) / 60 * hh;
+  document.getElementById('main').innerHTML = `
+  <section class="rng">
+    <div class="who"><h2>${md(r.a)}〜${md(r.z)} の予定</h2><span class="d">出した日 ${got.length}日。日を押すと、その日を直せます</span></div>
+    <div class="board wk"><div class="grid">
+      <div class="corner"></div>${days.map(d => { const p = m[d]; return `<button type="button" class="colh${d === X.today ? ' today' : ''}" data-day="${d}"><b class="${dowOf(d) === 0 ? 'sun' : dowOf(d) === 6 ? 'sat' : ''}">${md(d)}（${wdOf(d)}）</b>${p ? `<span class="tm">${fmt(p.s)}〜${fmt(p.e)}</span>${p.e > TEIJI ? `<span class="pill over">残業 ${durText(p.e - TEIJI)}</span>` : ''}` : '<span class="pill mut">なし</span>'}</button>`; }).join('')}
+      <div class="hours" style="height:${ht}px">${hoursHtml(from, to, hh)}</div>${days.map(d => { const p = m[d]; return `<div class="lane${p ? '' : ' miss'}" data-day="${d}" style="height:${ht}px">${p ? laneHtml(p.blocks.map((b, i) => Object.assign({ id: i }, b)), p.s, p.e, from, to, true, hh) : ''}</div>`; }).join('')}
+    </div></div>
+  </section>`;
+}
+// 月：ひと月のます目。日ごとに 始まり〜終わり・残業・作業（3つまで。多ければ 2つ＋のこりの数）
+function drawMonth(r, m) {
+  const n = Math.round((Date.parse(r.z) - Date.parse(r.a)) / 86400000) + 1, days = Array.from({ length: n }, (_, i) => addDays(r.a, i));
+  const cnt = days.filter(d => d >= r.f && d <= r.l && m[d]).length;
+  const cell = d => {
+    const p = m[d], seen = {}, list = p ? p.blocks.filter(b => b.t && !seen[b.t] && (seen[b.t] = 1)) : [], show = list.length > 3 ? list.slice(0, 2) : list;
+    return `<button type="button" class="mc${d < r.f || d > r.l ? ' out' : ''}${p ? '' : ' none'}${d === X.today ? ' today' : ''}" data-day="${d}" aria-label="${md(d)}（${wdOf(d)}）${p ? ' ' + fmt(p.s) + '〜' + fmt(p.e) : ' 予定なし'}"><span class="dn">${Number(d.slice(8))}</span>${p ? `<span class="tm">${fmt(p.s)}〜${fmt(p.e)}</span>${p.e > TEIJI ? `<span class="ov">残業${durText(p.e - TEIJI)}</span>` : ''}${show.map(b => `<i style="--c:${colorOf(b.st)}">${esc(b.t)}</i>`).join('')}${list.length > show.length ? `<span class="more">＋${list.length - show.length}</span>` : ''}` : ''}</button>`;
+  };
+  document.getElementById('main').innerHTML = `
+  <section class="rng">
+    <div class="who"><h2>${Number(r.f.slice(0, 4))}年${Number(r.f.slice(5, 7))}月 の予定</h2><span class="d">出した日 ${cnt}日。日を押すと、その日を直せます</span></div>
+    <div class="mon"><div class="mh">${Array.from({ length: 7 }, (_, i) => { const w = (WK0 + i) % 7; return `<span class="${w === 0 ? 'sun' : w === 6 ? 'sat' : ''}">${WD[w]}</span>`; }).join('')}</div>
+      <div class="mg">${days.map(cell).join('')}</div></div>
+  </section>`;
+}
+// 7日・月で日を押した：その日を「日」で開く（選んだ表示は覚えたまま）
+function openDate(d) {
+  if (d !== X.d && !leave()) return;
+  span = 'day'; D = d;
+  d === X.d ? draw() : load(d);
+}
+function setSpan(s) {
+  if (!SPANS[s] || s === span) return;
+  if (s === 'day' && D !== X.d && !leave()) return;
+  span = s;
+  try { localStorage.setItem('qrdemo.dpSpan', s); } catch (e) {}
+  s === 'day' && D !== X.d ? load(D) : draw();
+}
+// ‹ ›：日は1日、7日は7日、月はひと月
+function move(n) {
+  if (view === 'staff' && span !== 'day') { D = span === 'week' ? addDays(D, 7 * n) : monthAdd(D, n); return draw(); }
+  if (leave()) load(addDays(D, n));
 }
 // ---- ほかの人の予定（見るだけ）：同じ時間の帯。ダイヤル・ボタン・「予定を送る」は出さない。作業を押すと、中身を出すだけ ----
 function drawOther() {
@@ -501,10 +704,11 @@ function drawOther() {
 }
 const leave = () => !dirty || confirm('まだ送っていない直しがあります。送らずに、ほかの日へ移りますか？');
 document.getElementById('t-staff').onclick = () => { view = 'staff'; draw(); };
-document.getElementById('t-admin').onclick = () => { view = 'admin'; draw(); };
-document.getElementById('today').onclick = () => { if (leave()) load(localToday()); };
-document.getElementById('prev').onclick = () => { if (leave()) load(addDays(D, -1)); };
-document.getElementById('next').onclick = () => { if (leave()) load(addDays(D, 1)); };
+document.getElementById('t-admin').onclick = () => { view = 'admin'; if (D !== X.d && leave()) load(D); else { D = X.d; draw(); } };
+document.getElementById('spans').onclick = ev => { const b = ev.target.closest('[data-span]'); if (b) setSpan(b.dataset.span); };
+document.getElementById('today').onclick = () => { if (view === 'staff' && span !== 'day') { D = localToday(); draw(); } else if (leave()) load(localToday()); };
+document.getElementById('prev').onclick = () => move(-1);
+document.getElementById('next').onclick = () => move(1);
 window.addEventListener('beforeunload', ev => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
 load(D);
 </script>
