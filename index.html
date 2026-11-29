@@ -213,8 +213,19 @@
     header.schedhead .subnav .tohelp { display: inline-block; margin-left: auto; padding: 4px 11px; }
   }
   .extload { position: fixed; z-index: 5; left: 0; right: 0; top: var(--hh, 110px); bottom: var(--bnav-h, 0px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); color: #4a5a4f; font-size: 15px; }
-  .extload .spin { width: 36px; height: 36px; border-radius: 50%; border: 4px solid #d6e2d8; border-top-color: var(--green); animation: extspin .9s linear infinite; }
-  @keyframes extspin { to { transform: rotate(360deg); } }
+  /* 紙の地図を、パタパタと開く（4枚の折り目。左の1枚を軸に、順に開いては閉じる） */
+  .fmap { display: flex; height: 72px; perspective: 520px; filter: drop-shadow(0 3px 4px rgba(0,0,0,.18)); }
+  .fmap i { position: relative; width: 30px; height: 72px; transform-origin: left center; backface-visibility: hidden;
+    background: linear-gradient(160deg, transparent 46%, #e8c27a 46% 54%, transparent 54%), linear-gradient(90deg, transparent 60%, #b9d7ea 60% 72%, transparent 72%), #e9f2df;
+    animation: fmapopen 2.4s ease-in-out infinite; }
+  .fmap i:nth-child(even) { background-color: #dbe9cf; filter: brightness(.94); }
+  .fmap i:nth-child(1) { animation: none; border-radius: 2px 0 0 2px; }
+  .fmap i:nth-child(2) { animation-delay: .12s; }
+  .fmap i:nth-child(3) { animation-delay: .24s; }
+  .fmap i:nth-child(4) { animation-delay: .36s; border-radius: 0 2px 2px 0; }
+  .fmap i:nth-child(3)::after { content: ""; position: absolute; left: 9px; top: 20px; width: 12px; height: 12px; border-radius: 50% 50% 50% 0; background: #d9534f; transform: rotate(-45deg); }
+  @keyframes fmapopen { 0%, 12% { transform: rotateY(-100deg); } 42%, 78% { transform: rotateY(0); } 100% { transform: rotateY(-100deg); } }
+  @media (prefers-reduced-motion: reduce) { .fmap i { animation: none; } }
   #schedframe { display: block; width: 100%; border: 0; background: var(--bg); height: calc(100vh - var(--hh, 110px)); height: calc(100dvh - var(--hh, 110px)); }
 
   /* タブ */
@@ -1976,7 +1987,7 @@ function renderExt() {
     <header class="schedhead"><div class="ht"><h1>${weed ? '除草' : '在庫管理'}</h1><div class="sub">${weed ? '除草の記録・マップ' : '在庫を見る・入庫と出庫'}</div></div>
       ${hbtnsHtml()}${navHtml()}
       <nav class="subnav" aria-label="${weed ? '除草' : '在庫管理'}の画面">${(weed ? [['weed', '記録する'], ['weedmap', 'マップ']] : [['stock', '在庫を確認'], ['stockio', '出庫・入庫・棚卸する'], ['stocklog', '履歴を見る']]).map(x => `<button type="button" class="hbtn${x[0] === page ? ' on' : ''}" data-nav="${x[0]}">${x[1]}</button>`).join('')}${helpBtn('tohelp')}</nav></header>
-    <iframe id="schedframe" data-ext="${page}" src="${src}" title="${weed ? '除草' : '在庫管理'}"></iframe>${page === 'weedmap' ? '<div id="extload" class="extload" role="status"><span class="spin" aria-hidden="true"></span>マップを読み込んでいます…</div>' : ''}`;
+    <iframe id="schedframe" data-ext="${page}" src="${src}" title="${weed ? '除草' : '在庫管理'}"></iframe>${page === 'weedmap' ? '<div id="extload" class="extload" role="status"><span class="fmap" aria-hidden="true"><i></i><i></i><i></i><i></i></span>マップを読み込んでいます…</div>' : ''}`;
   document.getElementById('bulkbar').hidden = true;
   const fr = document.getElementById('schedframe');
   fr.addEventListener('load', () => { extSkin(fr); extLoaded(fr); });
