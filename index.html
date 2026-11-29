@@ -2026,7 +2026,7 @@ function goPage(name) {
 }
 function openPlan(id, view) {
   ID = id; VIEW = !!view; page = view ? 'find' : 'reg'; showAll = false;
-  if (view) showPlan = true;   // 調べるときは、計画の中身を開いて出す
+  showPlan = false;   // 計画の中身は、最初は閉じておく（「この計画を見る」で開く。2026-11-29）
   setUrl('?id=' + encodeURIComponent(id) + (view ? '&view=1' : ''));
   toTop();
   render();
@@ -2509,7 +2509,6 @@ function start(s) {
       else applyWho(WHO);
       try { history.replaceState(null, '', location.pathname + (ID ? '?id=' + encodeURIComponent(ID) : '')); } catch (e) {}
     }
-    if (showPlan === false && VIEW) showPlan = true;   // 調べるときは、計画の中身を開いて出す
     render();
     if (askName) askWho(askName);
     setInterval(refresh, 15000);
