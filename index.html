@@ -212,6 +212,9 @@
     header.schedhead .subnav .hbtn { padding: 4px 10px; }
     header.schedhead .subnav .tohelp { display: inline-block; margin-left: auto; padding: 4px 11px; }
   }
+  .extload { position: fixed; z-index: 5; left: 0; right: 0; top: var(--hh, 110px); bottom: var(--bnav-h, 0px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); color: #4a5a4f; font-size: 15px; }
+  .extload .spin { width: 36px; height: 36px; border-radius: 50%; border: 4px solid #d6e2d8; border-top-color: var(--green); animation: extspin .9s linear infinite; }
+  @keyframes extspin { to { transform: rotate(360deg); } }
   #schedframe { display: block; width: 100%; border: 0; background: var(--bg); height: calc(100vh - var(--hh, 110px)); height: calc(100dvh - var(--hh, 110px)); }
 
   /* タブ */
@@ -1973,17 +1976,27 @@ function renderExt() {
     <header class="schedhead"><div class="ht"><h1>${weed ? '除草' : '在庫管理'}</h1><div class="sub">${weed ? '除草の記録・マップ' : '在庫を見る・入庫と出庫'}</div></div>
       ${hbtnsHtml()}${navHtml()}
       <nav class="subnav" aria-label="${weed ? '除草' : '在庫管理'}の画面">${(weed ? [['weed', '記録する'], ['weedmap', 'マップ']] : [['stock', '在庫を確認'], ['stockio', '出庫・入庫・棚卸する'], ['stocklog', '履歴を見る']]).map(x => `<button type="button" class="hbtn${x[0] === page ? ' on' : ''}" data-nav="${x[0]}">${x[1]}</button>`).join('')}${helpBtn('tohelp')}</nav></header>
-    <iframe id="schedframe" data-ext="${page}" src="${src}" title="${weed ? '除草' : '在庫管理'}"></iframe>`;
+    <iframe id="schedframe" data-ext="${page}" src="${src}" title="${weed ? '除草' : '在庫管理'}"></iframe>${page === 'weedmap' ? '<div id="extload" class="extload" role="status"><span class="spin" aria-hidden="true"></span>マップを読み込んでいます…</div>' : ''}`;
   document.getElementById('bulkbar').hidden = true;
   const fr = document.getElementById('schedframe');
-  fr.addEventListener('load', () => extSkin(fr));
+  fr.addEventListener('load', () => { extSkin(fr); extLoaded(fr); });
+  if (page === 'weedmap') setTimeout(() => { const x = document.getElementById('extload'); if (x) x.remove(); }, 20000);   // 出なかったときも、20秒で外す（向こうの画面の知らせが見えるように）
   fitFrame();
+}
+// マップ：はめ込んだ画面は、まず記録画面（同じサイト）が開き、そこから地図（Apps Script。別のサイト）へ移る。別のサイトに移って読み終わったら「読み込んでいます」を外す
+function extLoaded(fr) {
+  const x = document.getElementById('extload');
+  if (!x) return;
+  let same = true;
+  try { same = !!fr.contentWindow.location.href; } catch (e) { same = false; }
+  if (!same) x.remove();
 }
 // はめ込んだ除草・在庫の画面に、なえログの見た目を着せる（同じサイトなので、上から書き足せる。向こうのファイルは変えない。LINE から開いたときの見た目は元のまま）
 const EXT_CSS = `
   body { font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; font-size: 16px; color: #222; background: #f5f5f3; }
   main { max-width: 760px; padding: 16px 16px 0; }
   .home-bar { display: none !important; }
+  .title { display: none !important; }   /* 画面の名前は、なえログの上の帯のタブで分かるので出さない（2026-11-29） */
   .title { font-size: 20px; margin: 4px 2px 12px; }
   .heading { font-size: 16px; }
   .group-label { font-size: 13px; font-weight: bold; color: #4a5a4f; letter-spacing: .06em; margin: 12px 0 6px; }
