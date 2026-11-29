@@ -634,7 +634,6 @@ function drawWeek(r, m) {
   const hh = 34, ht = (to - from) / 60 * hh;
   document.getElementById('main').innerHTML = `
   <section class="rng">
-    <div class="who"><h2>${md(r.a)}〜${md(r.z)} の予定</h2><span class="d">出した日 ${got.length}日。日を押すと、その日を直せます</span></div>
     <div class="board wk"><div class="grid">
       <div class="corner"></div>${days.map(d => { const p = m[d]; return `<button type="button" class="colh${d === X.today ? ' today' : ''}" data-day="${d}"><b class="${dowOf(d) === 0 ? 'sun' : dowOf(d) === 6 ? 'sat' : ''}">${md(d)}（${wdOf(d)}）</b>${p ? `<span class="tm">${fmt(p.s)}〜${fmt(p.e)}</span>${p.e > TEIJI ? `<span class="pill over">残業 ${durText(p.e - TEIJI)}</span>` : ''}` : '<span class="pill mut">なし</span>'}</button>`; }).join('')}
       <div class="hours" style="height:${ht}px">${hoursHtml(from, to, hh)}</div>${days.map(d => { const p = m[d]; return `<div class="lane${p ? '' : ' miss'}" data-day="${d}" style="height:${ht}px">${p ? laneHtml(p.blocks.map((b, i) => Object.assign({ id: i }, b)), p.s, p.e, from, to, true, hh) : ''}</div>`; }).join('')}
@@ -651,7 +650,6 @@ function drawMonth(r, m) {
   };
   document.getElementById('main').innerHTML = `
   <section class="rng">
-    <div class="who"><h2>${Number(r.f.slice(0, 4))}年${Number(r.f.slice(5, 7))}月 の予定</h2><span class="d">出した日 ${cnt}日。日を押すと、その日を直せます</span></div>
     <div class="mon"><div class="mh">${Array.from({ length: 7 }, (_, i) => { const w = (WK0 + i) % 7; return `<span class="${w === 0 ? 'sun' : w === 6 ? 'sat' : ''}">${WD[w]}</span>`; }).join('')}</div>
       <div class="mg">${days.map(cell).join('')}</div></div>
   </section>`;
