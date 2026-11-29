@@ -1934,8 +1934,13 @@ function renderFront() {
 }
 // ---------- 画面：スケジュール。?go=calendar はカレンダー（calendar.html）、?go=schedule は人の割り振り表（schedule.html）。
 // 中身は、上の帯の下にはめ込んで出す。自動の更新で描き直しても、はめ込んだ画面は作り直さない（作り直すと読み込みからやり直しになる）
+// 1日の予定は、URL の d（日）と of（ほかの人の名前。人の割り振り表から開いたとき。見るだけ）を、はめ込む画面へ渡す
+function dayplanArgs() {
+  const q = new URLSearchParams(location.search), d = q.get('d') || '', of = (q.get('of') || '').trim();
+  return (/^\d{4}-\d{2}-\d{2}$/.test(d) ? '&d=' + d : '') + (of ? '&of=' + encodeURIComponent(of) : '');
+}
 function renderSchedule() {
-  const src = page === 'calendar' ? 'calendar.html?embed=1&v=17' : page === 'whiteboard' ? 'whiteboard.html?embed=1&v=17' : page === 'dayplan' ? 'dayplan.html?embed=1&v=1' : 'schedule.html?embed=1&v=8';
+  const src = page === 'calendar' ? 'calendar.html?embed=1&v=17' : page === 'whiteboard' ? 'whiteboard.html?embed=1&v=17' : page === 'dayplan' ? 'dayplan.html?embed=1&v=2' + dayplanArgs() : 'schedule.html?embed=1&v=9';
   const old = document.getElementById('schedframe');
   if (old && old.getAttribute('src') === src) {
     // はめ込んだ画面は作り直さず、右上の札だけ新しくする（窓口の状態が届くと、担当の名前が分かる）
@@ -1945,7 +1950,7 @@ function renderSchedule() {
   }
   const cal = page === 'calendar';
   document.getElementById('app').innerHTML = `
-    <header class="schedhead"><div class="ht"><h1>スケジュール</h1><div class="sub">${cal ? 'いつ・どの作業が・どれだけあるか' : page === 'whiteboard' ? 'だれが・どこで・何をするか' : page === 'dayplan' ? '自分のその日の時間割' : 'いつまでに・どの作業を・だれが'}</div></div>
+    <header class="schedhead"><div class="ht"><h1>スケジュール</h1><div class="sub">${cal ? 'いつ・どの作業が・どれだけあるか' : page === 'whiteboard' ? 'だれが・どこで・何をするか' : page === 'dayplan' ? (/&of=/.test(src) ? 'その人のその日の時間割（見るだけ）' : '自分のその日の時間割') : 'いつまでに・どの作業を・だれが'}</div></div>
       ${hbtnsHtml()}${navHtml()}</header>
     <iframe id="schedframe" src="${src}" title="${cal ? 'カレンダー' : 'スケジュール'}"></iframe>`;
   document.getElementById('bulkbar').hidden = true;

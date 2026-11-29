@@ -124,6 +124,17 @@
   tr.hid th.who { color: #9a9a9a; background: #f0f0f0; }
   tr.hid th.who .hidtag { display: inline-block; font-size: 10px; font-weight: normal; border: 1px solid #bbb; border-radius: 999px; padding: 0 5px; margin-left: 4px; }
   tr.hid td.cell { opacity: .45; }
+  /* 本人が出した「1日の予定」（こう動く）。割り振りのカード（こう動いてほしい）と見分けるため、点線の枠・青みの地にする。押すと、その人のその日の予定（見るだけ） */
+  a.mine { display: block; margin: 1px 0 3px; border: 1px dashed #8aa7cc; background: #f3f7fc; border-radius: 5px; padding: 1px 5px 2px; font-size: 10.5px; line-height: 1.35; color: #24364d; text-decoration: none; }
+  a.mine:hover { background: #e6effa; }
+  a.mine .mh { display: block; font-weight: bold; color: #2f5f9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  a.mine .pb { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  a.mine .pb::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c, #9aa39c); margin-right: 3px; vertical-align: 1px; }
+  a.mine .pb.more::before { display: none; }
+  a.mine .pb i { font-style: normal; color: #5d6b7a; font-variant-numeric: tabular-nums; }
+  tbody th.who a.dpl { color: inherit; text-decoration: underline dotted #9ab; text-underline-offset: 3px; }
+  tbody th.who a.dpl:hover { color: #2f5f9a; }
+  #side label.ck { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 4px 0; cursor: pointer; }
 
   /* 下の帯：選んだカードの手直し・まとめて選んでいるときの案内（表の上に出さないので、表がずれない） */
   #panel { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 2px solid var(--orange); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; z-index: 8; box-shadow: 0 -4px 14px rgba(0,0,0,.08); }
@@ -183,6 +194,7 @@
     :root { --whow: 92px; }
     table.sched { min-width: calc(var(--whow) + 7 * 112px); }
     tbody th.who { font-size: 13px; }
+    a.mine .pb .to { display: none; }   /* せまいマス：本人の予定は始まりの時刻だけ（終わりの時刻は、押して開くと分かる） */
   }
   #app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 </style>
@@ -464,6 +476,37 @@ function saveRows() { save('schedOrder', JSON.stringify(rowOrder)); save('schedH
 function jobsOf(name, date) { return sch.assigns.filter(a => a.name === name && a.date === date); }
 function taskOf(a) { return sch.tasks.find(t => t.id === a.id && t.key === a.key); }
 
+// ---------- 本人の「1日の予定」（こう動く）を、割り振り（こう動いてほしい）のマスに重ねる（2026-11-29） ----------
+// 窓口の api=dayplans（1日の予定.gs）から、見ている7日間の前後1週間ぶんをまとめて読む。ログインした社員だけ（窓口も確かめる。パートさん用のスマホでは出さない）
+// 名前・予定を押すと、その人のその日の「1日の予定」を開く（ほかの人なら見るだけ）。人の印は名前（割り振り・1日の予定とも名前で持っている）
+const staffIn = () => load('mode') !== 'part' && !!authToken();
+let showPlans = load('schedPlans') !== '0';     // 重ねるか（このブラウザに覚える。はじめは重ねる）
+const planDays = new Map();                      // 日 → { at: 受け取った時刻, rows: { 名前: 予定 } }
+let planBusy = false, planFail = 0;
+function loadPlans() {
+  if (!sch || !showPlans || !staffIn() || planBusy || Date.now() - planFail < FRESH_MS) return;
+  if (sch.days.every(d => { const h = planDays.get(d.key); return h && Date.now() - h.at < FRESH_MS; })) return;
+  planBusy = true;
+  callApi('api=dayplans&from=' + addDays(sch.days[0].key, -7) + '&to=' + addDays(sch.days[6].key, 7)).then(r => {
+    const at = Date.now();
+    for (let k = r.from; k <= r.to; k = addDays(k, 1)) planDays.set(k, { at: at, rows: {} });
+    (r.rows || []).forEach(x => { const h = planDays.get(x.d); if (h) h.rows[x.name] = x; });
+    planBusy = false;
+    if (!busyHere()) render();
+  }).catch(() => { planBusy = false; planFail = Date.now(); });
+}
+const hm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+const dayplanUrl = (name, date) => 'index.html?go=dayplan&d=' + date + (name === load('person') ? '' : '&of=' + encodeURIComponent(name));
+const dpDay = () => (sch.days.find(d => d.today) || sch.days[0]).key;   // 名前を押したときの日：見ている7日間に今日があれば今日
+function planHtml(name, date) {
+  const h = showPlans && staffIn() ? planDays.get(date) : null, x = h && h.rows[name];
+  if (!x) return '';   // 出していない日は、何も出さない
+  const bl = x.blocks || [], MAX = 4;
+  const line = b => `<span class="pb" style="--c:${STEP_COLORS[b.st] || '#9aa39c'}"><i>${hm(b.s)}<span class="to">-${hm(b.e)}</span></i> ${esc(b.t)}</span>`;
+  return `<a class="mine" href="${esc(dayplanUrl(name, date))}" draggable="false" title="${esc(name)} さんが出した1日の予定（こう動く）&#10;${esc(hm(x.s) + '〜' + hm(x.e))}&#10;${esc(bl.map(b => hm(b.s) + '-' + hm(b.e) + ' ' + b.t + (b.pl ? '（' + b.pl + '）' : '')).join('\n'))}&#10;押すと、この日の予定を開きます">
+    <span class="mh">本人 ${hm(x.s)}〜${hm(x.e)}</span>${bl.slice(0, MAX).map(line).join('')}${bl.length > MAX ? `<span class="pb more">ほか ${bl.length - MAX} 件</span>` : ''}${bl.length ? '' : '<span class="pb more">作業はまだ入っていない</span>'}</a>`;
+}
+
 // 工程の色（カレンダーと同じ）
 const STEP_COLORS = { '播種': '#8e44ad', '土入れ': '#a0662b', '土並べ': '#b08900', '鉢上げ': '#2e8b57', '接木': '#d0457a', '出荷': '#1a8fd8' };
 const MORE_COLORS = ['#e07b39', '#5c6bc0', '#00897b', '#6d4c41', '#c0392b', '#7f8c8d'];
@@ -508,13 +551,13 @@ function render() {
       ${(sch.grafts || {})[d.key] ? (g => `<div class="memo graft" title="計画の接木日がこの日の計画 ${g.c} 件（接木人数は計画に書いてある人数の合計）。作業ペースがないので、割り振りには入らない">✂ 接木 ${g.q ? esc(num(g.q)) + '本・' : ''}${g.c}件${g.n ? '・' + esc(num(g.n)) + '人' : ''}</div>`)(sch.grafts[d.key]) : ''}
       ${(sch.notes || []).filter(n => n.d === d.key).map(n => `<div class="memo" title="カレンダーのメモ${n.by ? '（' + esc(n.by) + '）' : ''}。時間がないので、割り振りには入らない">📝 ${esc(n.t)}</div>`).join('')}</th>`;
   }).join('');
-  const rows = people.map(p => `<tr${hiddenWho.has(p.name) ? ' class="hid"' : ''}><th class="who${pickedWho.has(p.name) ? ' pick' : ''}" data-who="${esc(p.name)}" draggable="true" title="つかんで上下へ動かすと並び替え。右クリックで非表示（Shift を押しながら押すと何人でも選べる）">${esc(p.name)}${p.top ? `<span class="rank${p.top === 'A' ? '' : ' b'}">${esc(p.top)}</span>` : ''}${hiddenWho.has(p.name) ? '<span class="hidtag">非表示</span>' : ''}
+  const rows = people.map(p => `<tr${hiddenWho.has(p.name) ? ' class="hid"' : ''}><th class="who${pickedWho.has(p.name) ? ' pick' : ''}" data-who="${esc(p.name)}" draggable="true" title="つかんで上下へ動かすと並び替え。右クリックで非表示（Shift を押しながら押すと何人でも選べる）${staffIn() ? '。名前を押すと、その人の1日の予定' : ''}">${staffIn() ? `<a class="dpl" href="${esc(dayplanUrl(p.name, dpDay()))}" draggable="false">${esc(p.name)}</a>` : esc(p.name)}${p.top ? `<span class="rank${p.top === 'A' ? '' : ' b'}">${esc(p.top)}</span>` : ''}${hiddenWho.has(p.name) ? '<span class="hidtag">非表示</span>' : ''}
       <small>${esc([p.kubun, p.area].filter(String).join('・'))}${(p.jobs || []).length ? '<br>' + esc(p.jobs.slice(0, 6).join(' ')) + (p.jobs.length > 6 ? ' …' : '') : ''}</small></th>` +
     sch.days.map(d => {
       const cap = sch.cap[p.name][d.key] || 0, jobs = jobsOf(p.name, d.key);
       const used = jobs.filter(a => !a.done).reduce((n, a) => n + a.hours, 0);
       return `<td class="cell${cap ? '' : ' off'}${d.past ? ' past' : ''}${(sel || multi.size) && canEdit() ? ' target' : ''}" data-name="${esc(p.name)}" data-date="${esc(d.key)}">
-        ${jobs.map(jobHtml).join('')}
+        ${jobs.map(jobHtml).join('')}${planHtml(p.name, d.key)}
         <div class="cap${used > cap + 1e-9 ? ' over' : ''}">${cap ? esc(num(used)) + ' / ' + esc(num(cap)) + 'h' : used ? esc(num(used)) + 'h（休み）' : '休み'}</div></td>`;
     }).join('') + '</tr>').join('');
   const lackTasks = sch.tasks.filter(t => t.short > 0);
@@ -552,6 +595,9 @@ function render() {
         <select id="f-kubun" aria-label="区分"><option value="">区分：すべて</option>${kubuns.map(a => `<option${a === fKubun ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>
         <button type="button" class="wbtn" id="f-hidden"${hiddenCount() ? '' : ' disabled'}>${showHidden ? '非表示の人を隠す' : '非表示の人' + (hiddenCount() ? ' ' + hiddenCount() + '人' : '') + 'を出す'}</button>
         <p class="muted">人の名前をつかんで上下へ動かすと、並び順を変えられる。名前を右クリックすると非表示にできる（Shift を押しながら押すと何人でも選べる）。非表示の人は、日ごとの合計にも入れない。並び順と非表示は、このブラウザに覚える。</p>
+        ${staffIn() ? `<h3>本人の予定</h3>
+        <label class="ck"><input type="checkbox" id="f-plans"${showPlans ? ' checked' : ''}>本人が出した1日の予定を重ねる</label>
+        <p class="muted">点線の青い枠が、本人が出した「1日の予定」（こう動く）。色のカードは割り振り（こう動いてほしい）。出していない日は何も出ない。名前か予定を押すと、その人のその日の予定を開く（ほかの人の予定は見るだけ）。</p>` : ''}
         <h3>見方</h3>
         <p class="muted">カードの色は工程（カレンダーと同じ）。時間は、その人が実際に入る時間。「×0.8」は掛ける数で、その人の1時間が1人前の 0.8 時間ぶん（「人と仕事」シートの A・B・C と「設定」シートで決まる）。</p>
         <p class="muted">日付の下は「割り振り ／ 出勤」の時間。その下は1人前に直した時間。赤い「人手不足」は、その日が予定日の作業（過ぎた作業は今日）のうち、まだだれにも割り振られていない時間（1人前で）。割り振られていない作業は、右の「割り振られていない作業」を開くと並んでいる。</p>
@@ -578,6 +624,7 @@ function render() {
   bind();
   renderPanel();
   stick();
+  loadPlans();
 }
 // 右の引き出し：まだ割り振られていない作業（人手が足りない作業）。予定日の順。つかんでマスへ落とすと、その人のその日に足す
 function drawerHtml(list) {
@@ -673,6 +720,11 @@ function bind() {
   document.getElementById('f-area').onchange = e => { fArea = e.target.value; render(); };
   document.getElementById('f-kubun').onchange = e => { fKubun = e.target.value; render(); };
   const fh = document.getElementById('f-hidden'); if (fh) fh.onclick = () => { showHidden = !showHidden; render(); };
+  const fp = document.getElementById('f-plans'); if (fp) fp.onchange = () => { showPlans = fp.checked; save('schedPlans', showPlans ? '' : '0'); render(); };
+  // 名前・本人の予定のリンク：カードを選んでいる・人を選んでいる・Shift のときは開かずに、マス・名前の押し方（動かす・選ぶ）にまかせる
+  document.querySelectorAll('a.dpl, a.mine').forEach(a => {
+    a.onclick = ev => { if (sel || multi.size || pickedWho.size || ev.shiftKey) ev.preventDefault(); else ev.stopPropagation(); };
+  });
   bindWho();
   document.getElementById('fbtn').onclick = ev => { ev.stopPropagation(); document.body.classList.toggle('side-on'); };
   document.getElementById('auto').onclick = () => {

@@ -11,6 +11,7 @@
 //   昼休み 12:00〜13:00 と休憩 15:00〜15:15 は、作業の時間に数えない。17:15 より後に終わると残業。
 //   「予定を送る」で、窓口（1日の予定.gs）がスケジュール用のスプレッドシートの「1日の予定」シートに残す。
 //   ホワイトボードの枠の作業を送ると、その枠の「人」に名前が入る。計画担当は「全員の一覧」で、全員の予定を1枚で見る。
+//   人の割り振り表で名前・予定を押すと ?d=日&of=名前 で開く。ほかの人の予定は見るだけ（ダイヤル・ボタン・「予定を送る」を出さない。2026-11-29）。
 (function () {
   const q = location.search, embed = /[?&]embed=1(&|$)/.test(q), test = /[?&]mock=1(&|$)/.test(q);
   if (!embed && !test && window.top === window.self) { location.replace('index.html?go=dayplan'); return; }
@@ -40,6 +41,7 @@ html.embed header { display: none; }
 .bar .sp { flex: 1; }
 .bar .vsw, .bar .tabs { display: inline-flex; border: 1px solid #bbb; border-radius: 999px; overflow: hidden; }
 .bar .vsw a, .bar .tabs button { padding: 5px 14px; font-size: 13px; color: #333; text-decoration: none; white-space: nowrap; background: #fff; border: 0; border-radius: 0; }
+.bar [hidden] { display: none; }   /* 「自分の予定・全員の一覧」は、計画担当が自分の予定を見ているときだけ（上の inline-flex に消されないように） */
 .bar .vsw a + a, .bar .tabs button + button { border-left: 1px solid #bbb; }
 .bar .vsw a.on, .bar .tabs button.on { background: var(--brand-l); color: var(--brand-d); font-weight: bold; }
   @media (max-width: 560px) { .bar .vsw { max-width: 100%; overflow-x: auto; } .bar .vsw a { padding: 5px 9px; font-size: 12px; } }   /* 4つ並んでも、スマホの幅に収める */
@@ -69,6 +71,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); out
 .btn:disabled { opacity: .45; cursor: default; }
 .hint { font-size: 12px; color: var(--mut); margin: 0; }
 .sentat { font-size: 12px; color: var(--ok); }
+/* ほかの人の予定（見るだけ）：押しても変わらない */
+.staff.ro .tbtn, .staff.ro .lane, .staff.ro .blk { cursor: default; }
+.staff .hint a.back { color: var(--brand-d); font-weight: 700; }
 .sentat.dirty { color: var(--warn); font-weight: 700; }
 
 .tl { background: var(--card); border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-columns: 46px 1fr; overflow: hidden; padding: 8px 0; }
@@ -182,7 +187,9 @@ const H = () => parseFloat(getComputedStyle(document.documentElement).getPropert
 const breakIn = (s, e) => BREAKS.reduce((n, b) => n + Math.max(0, Math.min(e, b.e) - Math.max(s, b.s)), 0);
 const workMin = blocks => blocks.reduce((n, b) => n + (b.e - b.s) - breakIn(b.s, b.e), 0);
 
-let D = localToday(), X = null, view = 'staff', mine = null, nextId = 1, dirty = false, busy = false;
+// 人の割り振り表から開いたとき：?d=その日、?of=ほかの人の名前（見るだけ。直す口は窓口が本人の行だけにしている）
+const QP = new URLSearchParams(location.search), OF = (QP.get('of') || '').trim();
+let D = /^\d{4}-\d{2}-\d{2}$/.test(QP.get('d') || '') ? QP.get('d') : localToday(), X = null, view = 'staff', mine = null, nextId = 1, dirty = false, busy = false;
 
 // ---- 読む ----
 async function load(d) {
@@ -190,7 +197,7 @@ async function load(d) {
   document.getElementById('ttl').textContent = d.slice(5).replace('-', '/');
   document.getElementById('main').innerHTML = '<p class="msg">読み込んでいます…</p>';
   try {
-    X = MOCK ? await (await fetch('dp_mock.json', { cache: 'no-store' })).json() : await callApi('api=dayplan&d=' + encodeURIComponent(d));
+    X = MOCK ? await (await fetch('dp_mock.json', { cache: 'no-store' })).json() : await callApi('api=dayplan&d=' + encodeURIComponent(d) + (OF ? '&of=' + encodeURIComponent(OF) : ''));
   } catch (e) {
     X = null;
     document.getElementById('main').innerHTML = `<p class="msg">${esc(e.message || '読み込めませんでした')}</p>`;
@@ -200,8 +207,9 @@ async function load(d) {
   if (X.d !== D) return;   // 読んでいる間に、ほかの日へ移った
   TEIJI = X.teiji || TEIJI; BREAKS = X.breaks || BREAKS;
   document.getElementById('ttl').textContent = X.label + (X.d === X.today ? ' 今日' : '');
-  document.getElementById('tabs').hidden = !X.admin;
+  document.getElementById('tabs').hidden = !X.admin || !!X.of;
   if (!X.admin) view = 'staff';
+  if (X.of) view = 'other';   // ほかの人の予定（見るだけ）
   const m = X.mine;
   mine = m ? { start: m.s, end: m.e, blocks: m.blocks.map(b => Object.assign({ id: nextId++ }, b)), at: m.at } : { start: DEF_START, end: TEIJI, blocks: [], at: '' };
   dirty = false;
@@ -461,7 +469,35 @@ function draw() {
   if (!X) return;
   document.getElementById('t-staff').classList.toggle('on', view === 'staff');
   document.getElementById('t-admin').classList.toggle('on', view === 'admin');
-  view === 'staff' ? drawStaff() : drawAdmin();
+  view === 'other' ? drawOther() : view === 'staff' ? drawStaff() : drawAdmin();
+}
+// ---- ほかの人の予定（見るだけ）：同じ時間の帯。ダイヤル・ボタン・「予定を送る」は出さない。作業を押すと、中身を出すだけ ----
+function drawOther() {
+  const p = X.other, mineUrl = 'index.html?go=dayplan&d=' + encodeURIComponent(X.d);
+  const top = `<div class="who"><h2>${esc(X.of)} さん</h2><span class="d">${esc(X.label)} の予定</span><span class="pill mut">見るだけ</span></div>
+    <p class="hint">見るだけ（本人だけが直せます）。<a class="back" href="${mineUrl}">自分の予定へ</a></p>`;
+  if (!p) { document.getElementById('main').innerHTML = `<section class="staff">${top}<p class="msg">この日の予定は、まだ出ていません</p></section>`; return; }
+  const blocks = p.blocks.map((b, i) => Object.assign({ id: i + 1 }, b));
+  const [from, to] = rangeOf(p.s, p.e, blocks);
+  const filled = workMin(blocks), avail = p.e - p.s - breakIn(p.s, p.e);
+  document.getElementById('main').innerHTML = `
+  <section class="staff ro">
+    ${top}
+    <div class="endcard">
+      <div class="times">
+        <span class="tbtn"><small>始まり</small><b>${fmt(p.s)}</b></span><span class="dash">〜</span>
+        <span class="tbtn"><small>終わる予定</small><b>${fmt(p.e)}</b></span>
+        ${endPill(p.s, p.e)}
+      </div>
+      ${p.at ? `<span class="sentat">送った（${esc(p.at)}）</span>` : ''}
+    </div>
+    <div class="tl"><div class="hours" style="height:${(to - from) / 60 * H()}px">${hoursHtml(from, to)}</div><div class="lane" id="lane" style="height:${(to - from) / 60 * H()}px">${laneHtml(blocks, p.s, p.e, from, to, false)}</div></div>
+    <p class="hint">作業 ${durText(filled) || '0分'} ／ 勤務 ${durText(avail)}</p>
+  </section>`;
+  document.getElementById('lane').onclick = ev => {
+    const el = ev.target.closest('.blk'), b = el && !el.classList.contains('brk') ? blocks.find(x => x.id === Number(el.dataset.b)) : null;
+    if (b) toast(fmt(b.s) + '〜' + fmt(b.e) + '　' + b.t + (b.pl ? '（' + b.pl + '）' : ''));
+  };
 }
 const leave = () => !dirty || confirm('まだ送っていない直しがあります。送らずに、ほかの日へ移りますか？');
 document.getElementById('t-staff').onclick = () => { view = 'staff'; draw(); };
