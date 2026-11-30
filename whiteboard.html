@@ -19,7 +19,7 @@
 </script>
 <script src="config.js?v=g1"></script>
 <script src="common.js?v=g1"></script>
-<script src="viewsync.js"></script>
+<script src="viewsync.js?v=2"></script>
 <style>
   :root { --green: #4f9363; --green-d: #2f6b3a; --green-l: #f0f6f1; --orange: #d4834a; --line: #dfe5e0; --gray: #6b6b6b; --red: #c33; --bg: #f6f7f5; --board: #fff; --arrow: #4262ff; }
   * { box-sizing: border-box; }
@@ -167,8 +167,8 @@
 </head>
 <body>
 <header><h1>ホワイトボード</h1><a href="index.html?go=whiteboard">なえログで開く</a></header>
-<div class="bar">
-  <button type="button" id="today">今日</button><button type="button" id="prev">‹</button><button type="button" id="next">›</button>
+<div class="bar ub">
+  <button type="button" id="today">今日</button><button type="button" class="nav" id="prev" aria-label="前へ">‹</button><button type="button" class="nav" id="next" aria-label="次へ">›</button>
   <span class="ttl vs-ttl" id="ttl" role="button" tabindex="0" title="押すと、日を選んで飛べます"></span><span id="vsbtn"></span>
   <span class="note" id="mode" hidden></span>
   <span class="sv" id="sv"></span>
@@ -735,7 +735,7 @@ function visibleDays() {
 function title() {
   const v = visibleDays(), lab = k => (S.days.find(d => d.key === k) || {}).label || '';
   if (v.length) viewSync.put(v[0]);   // ほかの画面と、見ている日をそろえる
-  document.getElementById('ttl').textContent = v.length ? lab(v[0]) + ' 〜 ' + lab(v[1]) : '';
+  document.getElementById('ttl').textContent = v.length ? viewSync.range(v[0], v[1]) : '';   // 4つの画面で同じ書き方
 }
 let extending = false;
 async function extend() {

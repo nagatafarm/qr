@@ -18,7 +18,7 @@
 </script>
 <script src="config.js?v=g1"></script>
 <script src="common.js?v=g1"></script>
-<script src="viewsync.js"></script>
+<script src="viewsync.js?v=2"></script>
 <style>
   :root { --green: #4f9363; --green-d: #2f6b3a; --green-l: #f0f6f1; --orange: #d4834a; --orange-l: #fdf5ee; --line: #dfe5e0; --gray: #6b6b6b; --red: #c33; --bg: #f6f7f5; --side: 250px; }
   * { box-sizing: border-box; }
@@ -311,15 +311,15 @@
 </head>
 <body>
 <header><h1>カレンダー</h1><a href="index.html">メニューへ戻る</a></header>
-<div class="bar">
-  <button type="button" id="fbtn">絞り込み</button>
+<div class="bar ub">
   <button type="button" id="today">今日</button>
   <button type="button" class="nav" id="prev" aria-label="前へ">‹</button>
   <button type="button" class="nav" id="next" aria-label="次へ">›</button>
   <span class="ttl" id="ttl" role="button" tabindex="0" title="押すと、日を選んで飛べます"></span>
+  <span id="vsbtn"></span>
+  <button type="button" id="fbtn">絞り込み</button>
   <span class="loading" id="loading" hidden>読み込んでいます…</span>
   <span class="fnote" id="fnote" hidden></span>
-  <span id="vsbtn"></span>
   <span class="sp"></span>
   <button type="button" id="histbtn" hidden title="この画面でした手直しの一覧（Ctrl+Z で戻す・Ctrl+Y でやり直す）">履歴</button>
   <button type="button" id="fold" hidden>全部たたむ</button>
@@ -876,7 +876,7 @@ function title() {
   const mk = view === 'month' ? addDays(k, 3) : k;
   const t = document.getElementById('ttl');
   viewSync.put(k);   // ほかの画面と、見ている日をそろえる
-  t.textContent = view === 'month' ? mk.slice(0, 4) + '年' + Number(mk.slice(5, 7)) + '月' : view === 'day' ? k.slice(0, 4) + '年 ' + label(k) : mk.slice(0, 4) + '年 ' + md(k) + '〜' + md(addDays(k, span() - 1));
+  t.textContent = view === 'month' ? mk.slice(0, 4) + '年' + Number(mk.slice(5, 7)) + '月' : view === 'day' ? viewSync.lab(k) : viewSync.range(k, addDays(k, span() - 1));   // 4つの画面で同じ書き方（11/22(日) 〜 11/28(土)）
 }
 function notes() {
   // 出勤の表がないときの知らせは、一度出したら出しっぱなし（出たり消えたりして、カレンダーの大きさが変わらないように）

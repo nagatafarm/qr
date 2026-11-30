@@ -1954,7 +1954,7 @@ function dayplanArgs() {
   return (/^\d{4}-\d{2}-\d{2}$/.test(d) ? '&d=' + d : '') + (of ? '&of=' + encodeURIComponent(of) : '');
 }
 function renderSchedule() {
-  const src = page === 'calendar' ? 'calendar.html?embed=1&v=17' : page === 'whiteboard' ? 'whiteboard.html?embed=1&v=17' : page === 'dayplan' ? 'dayplan.html?embed=1&v=4' + dayplanArgs() : 'schedule.html?embed=1&v=9';
+  const src = page === 'calendar' ? 'calendar.html?embed=1&v=18' : page === 'whiteboard' ? 'whiteboard.html?embed=1&v=18' : page === 'dayplan' ? 'dayplan.html?embed=1&v=5' + dayplanArgs() : 'schedule.html?embed=1&v=10';
   const old = document.getElementById('schedframe');
   if (old && old.getAttribute('src') === src) {
     // はめ込んだ画面は作り直さず、右上の札だけ新しくする（窓口の状態が届くと、担当の名前が分かる）
@@ -1975,7 +1975,7 @@ function renderSchedule() {
 // 向こうの画面は「なえログの合言葉をください」と言ってくる（naelog-ready）ので、ログイン中の合言葉を返す（naelog-token）。LINE のログインは要らない
 function renderExt() {
   // v は、向こうの画面を直したときに上げる（スマホが古い画面を覚えたままにならないように。向こうの index.html の ?v= と合わせる）
-  const src = '../record/?go=' + EXT_PAGES.get(page) + '&from=naelog&v=67';
+  const src = '../record/?go=' + EXT_PAGES.get(page) + '&from=naelog&v=68';
   const old = document.getElementById('schedframe');
   if (old && old.dataset.ext === page) {
     const me = document.querySelector('#app header .me');

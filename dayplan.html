@@ -22,6 +22,7 @@
 </script>
 <script src="config.js?v=g1"></script>
 <script src="common.js?v=g1"></script>
+<script src="viewsync.js?v=2"></script>
 <style>
 :root {
   --bg: #f6f7f5; --card: #ffffff; --fg: #222; --mut: #6b6b6b; --line: #dfe5e0;
@@ -187,9 +188,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); out
 </head>
 <body>
 <header><h1>1日の予定</h1><a href="index.html?go=dayplan">なえログで開く</a></header>
-<div class="bar">
-  <button type="button" id="today">今日</button><button type="button" id="prev" aria-label="前の日">‹</button><button type="button" id="next" aria-label="次の日">›</button>
-  <span class="ttl" id="ttl"></span>
+<div class="bar ub">
+  <button type="button" id="today">今日</button><button type="button" class="nav" id="prev" aria-label="前の日">‹</button><button type="button" class="nav" id="next" aria-label="次の日">›</button>
+  <span class="ttl" id="ttl" role="button" tabindex="0" title="押すと、日を選んで飛べます"></span><span id="vsbtn"></span>
   <span class="tabs" id="tabs" hidden><button type="button" id="t-staff" class="on">自分の予定</button><button type="button" id="t-admin">全員の一覧</button></span>
   <span class="tabs" id="spans" hidden><button type="button" data-span="day">日</button><button type="button" data-span="week">7日</button><button type="button" data-span="month">月</button></span>
   <span class="sp"></span>
@@ -221,13 +222,14 @@ const workMin = blocks => blocks.reduce((n, b) => n + (b.e - b.s) - breakIn(b.s,
 
 // 人の割り振り表から開いたとき：?d=その日、?of=ほかの人の名前（見るだけ。直す口は窓口が本人の行だけにしている）
 const QP = new URLSearchParams(location.search), OF = (QP.get('of') || '').trim();
-let D = /^\d{4}-\d{2}-\d{2}$/.test(QP.get('d') || '') ? QP.get('d') : localToday(), X = null, view = 'staff', mine = null, nextId = 1, dirty = false, busy = false;
+// ?d= がなければ、日付を連動しているときは、ほかの画面（カレンダーなど）で見ていた日から（2026-11-29）
+let D = /^\d{4}-\d{2}-\d{2}$/.test(QP.get('d') || '') ? QP.get('d') : (viewSync.day() || localToday()), X = null, view = 'staff', mine = null, nextId = 1, dirty = false, busy = false;
 let CP = { d: '', has: {}, busy: '' };   // コピーして入れる：has[日] … その日に自分の予定があるか（true / false。まだ分からなければ無し）
 
 // ---- 読む ----
 async function load(d) {
   D = d;
-  document.getElementById('ttl').textContent = d.slice(5).replace('-', '/');
+  document.getElementById('ttl').textContent = viewSync.lab(d);
   document.getElementById('main').innerHTML = '<p class="msg">読み込んでいます…</p>';
   try {
     X = MOCK ? await (await fetch('dp_mock.json', { cache: 'no-store' })).json() : await callApi('api=dayplan&d=' + encodeURIComponent(d) + (OF ? '&of=' + encodeURIComponent(OF) : ''));
@@ -580,7 +582,8 @@ function draw() {
   document.getElementById('spans').hidden = view !== 'staff';
   document.querySelectorAll('#spans [data-span]').forEach(b => b.classList.toggle('on', b.dataset.span === span));
   const rng = view === 'staff' && span !== 'day', r = rng ? rangeDays() : null;
-  document.getElementById('ttl').textContent = !rng ? X.label + (X.d === X.today ? ' 今日' : '') : span === 'week' ? md(r.a) + '〜' + md(r.z) : Number(r.f.slice(0, 4)) + '年' + Number(r.f.slice(5, 7)) + '月';
+  document.getElementById('ttl').textContent = !rng ? X.label + (X.d === X.today ? ' 今日' : '') : span === 'week' ? viewSync.range(r.a, r.z) : Number(r.f.slice(0, 4)) + '年' + Number(r.f.slice(5, 7)) + '月';
+  viewSync.put(!rng ? X.d : span === 'week' ? r.a : D);   // ほかの画面と、見ている日をそろえる
   const un = !rng ? '日' : span === 'week' ? '週' : '月';
   document.getElementById('prev').setAttribute('aria-label', '前の' + un); document.getElementById('next').setAttribute('aria-label', '次の' + un);
   view === 'other' ? drawOther() : view === 'admin' ? drawAdmin() : rng ? drawRange() : drawStaff();
@@ -707,6 +710,17 @@ document.getElementById('spans').onclick = ev => { const b = ev.target.closest('
 document.getElementById('today').onclick = () => { if (view === 'staff' && span !== 'day') { D = localToday(); draw(); } else if (leave()) load(localToday()); };
 document.getElementById('prev').onclick = () => move(-1);
 document.getElementById('next').onclick = () => move(1);
+// 見出しを押すと小さなカレンダー（ほかの画面と同じ）。「🔗 日付を連動」も同じ
+document.getElementById('ttl').onclick = () => {
+  if (!X) return;
+  const rng = view === 'staff' && span !== 'day', r = rng ? rangeDays() : null;
+  viewSync.mini(document.getElementById('ttl'), rng && span === 'week' ? r.a : D, k => {
+    if (view === 'staff' && span !== 'day') { D = k; draw(); } else if (k !== X.d && leave()) load(k);
+  }, { start: WK0, span: rng && span === 'week' ? 7 : 1 });
+};
+document.getElementById('ttl').onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); document.getElementById('ttl').click(); } };
+document.getElementById('vsbtn').outerHTML = viewSync.button();
+viewSync.bind(document.querySelector('[data-vsync]'), () => D);
 window.addEventListener('beforeunload', ev => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
 load(D);
 </script>

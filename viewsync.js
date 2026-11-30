@@ -1,4 +1,7 @@
-// 3つの画面（カレンダー・ホワイトボード・人の割り振り表）で、見ている日をそろえる（2026-11-23）。
+// 4つの画面（カレンダー・ホワイトボード・人の割り振り表・1日の予定）で、見ている日をそろえる（2026-11-23。1日の予定は 11-29）。
+//   上の帯の見た目もここでそろえる（2026-11-29）：<div class="bar ub"> に
+//     [今日] [‹] [›] [見出し（11/22(日) 〜 11/25(水) ▾。押すと小さなカレンダー）] [🔗 日付を連動中] … 画面ごとの切りかえ（.seg / .tabs）… [画面の切りかえ（.vsw）]
+//   viewSync.lab(日) … 「11/22(日)」、viewSync.range(始め, 終わり) … 「11/22(日) 〜 11/25(水)」
 //   viewSync.on() … 連動しているか（上の帯の「🔗 日付を連動」。はじめはオン。このブラウザに覚える）
 //   viewSync.day() … 連動しているとき、ほかの画面で最後に見ていた日（yyyy-MM-dd。なければ空）
 //   viewSync.put(日) … 今見ている日を覚える（連動しているときだけ）
@@ -11,7 +14,33 @@
   const css = document.createElement('style');
   css.textContent = `
   .vsync { background: #fff; border: 1px solid #bbb; border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 13px; color: #555; font-family: inherit; white-space: nowrap; }
-  .vsync.on { background: #eef2ff; border-color: #8fa4ff; color: #2f47c9; font-weight: bold; }
+  .vsync.on { background: #333; border-color: #333; color: #fff; font-weight: bold; }
+  .bar.ub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #dfe5e0; }
+  .bar.ub button, .bar.ub select { height: 34px; padding: 0 14px; background: #fff; border: 1px solid #c4c9c4; border-radius: 999px; font-size: 13px; line-height: 1; color: #222; cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .bar.ub button:hover { background: #f4f6f4; }
+  .bar.ub .nav { width: 34px; padding: 0 0 3px; border-radius: 50%; font-size: 22px; color: #333; flex: none; }
+  .bar.ub > button.on { background: #f0f6f1; border-color: #9cc3a6; color: #2f6b3a; font-weight: bold; }
+  .bar.ub .ttl { font-size: 19px; font-weight: bold; line-height: 1.3; padding: 3px 8px; border-radius: 8px; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 0; }
+  .bar.ub .ttl::after { content: ' ▾'; font-size: 13px; line-height: inherit; vertical-align: 2px; color: #888; font-weight: normal; }
+  .bar.ub .ttl:hover, .bar.ub .ttl.open { background: #f1f4f1; }
+  .bar.ub .vsync { color: #555; }
+  .bar.ub .vsync.on, .bar.ub .vsync.on:hover { background: #333; border-color: #333; color: #fff; font-weight: bold; }
+  .bar.ub .seg, .bar.ub .tabs, .bar.ub .vsw { display: inline-flex; height: 34px; border: 1px solid #c4c9c4; border-radius: 999px; overflow: hidden; background: #fff; flex: none; }
+  .bar.ub .seg button, .bar.ub .tabs button, .bar.ub .vsw a { height: auto; display: inline-flex; align-items: center; padding: 0 14px; border: 0; border-radius: 0; font-size: 13px; color: #333; background: #fff; text-decoration: none; white-space: nowrap; }
+  .bar.ub .seg > * + *, .bar.ub .tabs > * + *, .bar.ub .vsw > * + * { border-left: 1px solid #c4c9c4; }
+  .bar.ub .seg .on, .bar.ub .tabs .on, .bar.ub .vsw .on { background: #f0f6f1; color: #2f6b3a; font-weight: bold; }
+  .bar.ub .sp { flex: 1; }
+  .bar.ub [hidden] { display: none !important; }
+  @media (max-width: 700px) {
+    .bar.ub { gap: 6px; padding: 6px 8px; }
+    .bar.ub .ttl { font-size: 16px; padding: 3px 4px; }
+    .bar.ub button { padding: 0 11px; }
+    .bar.ub .vsync { width: 34px; padding: 0; }   /* スマホは 🔗 だけ（黒がオン） */
+    .bar.ub .vsync .vt { display: none; }
+    .bar.ub .seg button, .bar.ub .tabs button { padding: 0 10px; }
+    .bar.ub .vsw { order: 99; flex: 1 0 100%; }   /* 画面の切りかえは、いちばん下の1行に4つ等分 */
+    .bar.ub .vsw a { flex: 1; justify-content: center; padding: 0 2px; font-size: 12px; }
+  }
   .vs-ttl { cursor: pointer; border-radius: 8px; padding: 0 6px; }
   .vs-ttl::after { content: ' ▾'; font-size: .8em; color: #888; }
   .vs-ttl:hover, .vs-ttl.open { background: #eef0f3; }
@@ -43,17 +72,21 @@
       <div class="mf"><button type="button" data-k="${T}">今日</button></div>`;
   }
   function close() { if (box) box.hidden = true; if (opts && opts.el) opts.el.classList.remove('open'); opts = null; }
+  const lab = k => Number(k.slice(5, 7)) + '/' + Number(k.slice(8, 10)) + '(' + '日月火水木金土'[dow(k)] + ')';
   window.viewSync = {
+    lab,
+    range: (a, z) => a === z ? lab(a) : lab(a) + ' 〜 ' + lab(z),
     on: () => get(K_ON) !== '0',
     day() { return this.on() ? get(K_DAY) : ''; },
     put(k) { if (this.on() && /^\d{4}-\d{2}-\d{2}$/.test(k || '')) put(K_DAY, k); },
-    button() { return `<button type="button" class="vsync${this.on() ? ' on' : ''}" data-vsync="1" title="オンの間は、ほかの画面（カレンダー・ホワイトボード・人の割り振り表）で見ていた日から開く">🔗 日付を連動${this.on() ? '中' : 'しない'}</button>`; },
+    button() { return `<button type="button" class="vsync${this.on() ? ' on' : ''}" data-vsync="1" title="オンの間は、ほかの画面（カレンダー・ホワイトボード・人の割り振り表・1日の予定）で見ていた日から開く" aria-label="日付を連動${this.on() ? '中' : 'しない'}">🔗<span class="vt"> 日付を連動${this.on() ? '中' : 'しない'}</span></button>`; },
     bind(el, getDay) {
       if (!el) return;
       el.onclick = () => {
         put(K_ON, this.on() ? '0' : '');
         el.classList.toggle('on', this.on());
-        el.textContent = '🔗 日付を連動' + (this.on() ? '中' : 'しない');
+        const t = '日付を連動' + (this.on() ? '中' : 'しない');
+        el.innerHTML = '🔗<span class="vt"> ' + t + '</span>'; el.setAttribute('aria-label', t);
         if (this.on() && getDay) this.put(getDay());
       };
     },

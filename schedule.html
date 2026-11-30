@@ -16,7 +16,7 @@
 </script>
 <script src="config.js?v=g1"></script>
 <script src="common.js?v=g1"></script>
-<script src="viewsync.js"></script>
+<script src="viewsync.js?v=2"></script>
 <style>
   :root { --orange: #d4834a; --orange-d: #9a5320; --orange-l: #fdf5ee; --green: #4f9363; --green-d: #2f6b3a; --green-l: #f0f6f1; --line: #dfe5e0; --gray: #6b6b6b; --red: #c33; --bg: #f6f7f5; --side: 250px; --whow: 132px; }
   * { box-sizing: border-box; }
@@ -572,12 +572,12 @@ function render() {
     <header><div><h1>人の割り振り表</h1><div class="sub">いつまでに・どの作業を・だれが</div></div>
       <div style="display:flex;gap:6px"><a href="index.html">メニューへ戻る</a></div>
       <nav class="gnav"><a href="index.html?go=reg">作業を登録する</a><a href="index.html?go=find">作業を調べる</a><a href="index.html?go=calendar" class="on">スケジュール</a></nav></header>
-    <div class="bar">
-      <button type="button" id="fbtn">設定</button>
-      <button type="button" id="now">今週</button>
+    <div class="bar ub">
+      <button type="button" id="now" title="今日をふくむ週へ">今日</button>
       <button type="button" class="nav" id="prev" aria-label="前の週">‹</button>
       <button type="button" class="nav" id="next" aria-label="次の週">›</button>
-      <span class="week vs-ttl" role="button" tabindex="0" title="押すと、日を選んで飛べます">${esc(y)}年 ${esc(md(sch.days[0].key))}〜${esc(md(sch.days[6].key))}</span>${viewSync.button()}
+      <span class="ttl week vs-ttl" role="button" tabindex="0" title="押すと、日を選んで飛べます">${esc(viewSync.range(sch.days[0].key, sch.days[6].key))}</span>${viewSync.button()}
+      <button type="button" id="fbtn">設定</button>
       ${stale ? '<span class="pill">前に開いたときの表です。最新を読み込んでいます…</span>' : canEdit() ? '' : '<span class="pill gray" title="手直しと組み直しは、一覧の画面で担当を「計画担当」にすると使えます">見るだけ</span>'}
       <span class="sp"></span>
       <span class="upd">最終更新 ${esc(sch.updated)}</span>
