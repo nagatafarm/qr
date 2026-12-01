@@ -48,7 +48,12 @@ function wxMount(h) {
   if (!h) return;
   if (!document.getElementById('wx')) {
     const s = document.createElement('span');
-    s.className = 'wx'; s.id = 'wx'; s.hidden = true; s.title = '藤沢市の天気（Open-Meteo の予報）';
+    s.className = 'wx'; s.id = 'wx'; s.hidden = true; s.title = '藤沢市の天気（Open-Meteo の予報）。押すと次へ';
+    s.setAttribute('role', 'button'); s.tabIndex = 0; s.style.cursor = 'pointer';
+    // 押す（タップ）と、待たずに次の文へ送り、そこから出しておく時間を数え直す
+    const turn = ev => { ev.preventDefault(); ev.stopPropagation(); clearTimeout(wxTimer); wxTimer = 0; wxDraw(true); if (document.getElementById('wx')) wxNext(); };
+    s.addEventListener('click', turn);
+    s.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') turn(ev); });
     h.insertBefore(s, h.children[1] || null);
   }
   wxStart();
