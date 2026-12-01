@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>なえログ</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="config.js?v=g1"></script>
+<script src="config.js?v=g2"></script>
 <script src="common.js?v=g1"></script>
 <script>window.NAE_SPA = true;</script>
 <script src="nav.js?v=1"></script>
@@ -600,7 +600,7 @@ function saveCaps(c) {
 }
 // 「ログアウト」ボタン：確かめてからログアウトし、ログインの画面へ
 function askLogout() { if (!confirm('ログアウトしますか？')) return; logout(); loginPick = ''; inSetup = false; toast('ログアウトしました'); render(); }
-function logout() { save('person', ''); save('token', ''); save('caps', ''); save('role', ''); if (G_ON) clearKept(); }
+function logout() { save('person', ''); save('token', ''); save('caps', ''); save('role', ''); try { localStorage.removeItem('naelog.sb'); } catch (e) {} if (G_ON) clearKept(); }
 // 窓口の状態が届くたびに、部署マスタから「できること」を作り直す（部署を変えたら、次の読み込みで変わる）。ログインの一覧から外れた人はログアウト
 function syncCaps() {
   if (!loggedIn() || !state || !state.login) return;
@@ -1026,8 +1026,25 @@ function gLogin(credential) {
   if (gBusy) return;
   gBusy = true; gMsg = ''; renderGLogin();
   postApi({ action: 'loginGoogle', credential: credential }).then(r => {
-    setLogin(r); location.reload();
-  }).catch(e => { gBusy = false; gMsg = e.message; renderGLogin(); });
+    setLogin(r);
+    return sbLogin(credential);
+  }).then(() => location.reload()).catch(e => { gBusy = false; gMsg = e.message; renderGLogin(); });
+}
+// 在庫の置き場（Supabase）にも、同じ Google のログインで入っておく（在庫の画面が Supabase を直接読み書きするため）。
+// 入れなくても、なえログのログインはそのまま進む（在庫の画面は窓口を通す）。Supabase のログインは localStorage の naelog.sb
+function sbLogin(credential) {
+  if (typeof NAELOG_SB !== 'object' || !NAELOG_SB || !NAELOG_SB.url || !NAELOG_SB.key || !credential) return Promise.resolve();
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
+  return fetch(NAELOG_SB.url + '/auth/v1/token?grant_type=id_token', {
+    method: 'POST', signal: ctl.signal,
+    headers: { apikey: NAELOG_SB.key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: 'google', id_token: credential })
+  }).then(r => r.json()).then(d => {
+    if (d && typeof d.access_token === 'string' && typeof d.refresh_token === 'string') {
+      const exp = typeof d.expires_at === 'number' ? d.expires_at : Math.floor(Date.now() / 1000) + (d.expires_in || 3600);
+      localStorage.setItem('naelog.sb', JSON.stringify({ access_token: d.access_token, refresh_token: d.refresh_token, expires_at: exp }));
+    }
+  }).catch(() => {}).then(() => clearTimeout(timer));
 }
 function gButton() {
   const el = document.getElementById('gbtn');
@@ -1975,7 +1992,7 @@ function renderSchedule() {
 // 向こうの画面は「なえログの合言葉をください」と言ってくる（naelog-ready）ので、ログイン中の合言葉を返す（naelog-token）。LINE のログインは要らない
 function renderExt() {
   // v は、向こうの画面を直したときに上げる（スマホが古い画面を覚えたままにならないように。向こうの index.html の ?v= と合わせる）
-  const src = '../record/?go=' + EXT_PAGES.get(page) + '&from=naelog&v=68';
+  const src = '../record/?go=' + EXT_PAGES.get(page) + '&from=naelog&v=69';
   const old = document.getElementById('schedframe');
   if (old && old.dataset.ext === page) {
     const me = document.querySelector('#app header .me');
