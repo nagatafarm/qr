@@ -33,6 +33,7 @@ async function callApi(options) {
   if (!data.ok) {
     const er = new Error(data.error || '失敗しました');
     if (data.needLogin || data.error === 'ログインが要ります') er.needLogin = true;   // 合言葉が無い・切れた（index.html がログインの画面へ戻す）
+    if (data.limited) er.limited = true;   // 全部使えない人（除草・在庫だけ）。index.html が、除草・在庫だけの形にする（2026-12-01）
     throw er;
   }
   return unslim(data.state);
@@ -61,8 +62,10 @@ function postRecord(rec) { return postApi(Object.assign({ action: 'record' }, re
 // body.action：record（1件）／recordMany（まとめて）／delete（24時間以内の記録を消す）
 // ログインの合言葉（token）は、どの POST にも付けて送る（計画担当・総務の操作を、窓口が本人と部署で確かめる）
 function authToken() { try { return localStorage.getItem('qrdemo.token') || ''; } catch (e) { return ''; } }
-// ログインした人のできること：{ depts[], planner, wish, majors[] }（index.html がログインのときと、窓口の状態が届くたびに覚え直す）
+// ログインした人のできること：{ depts[], planner, wish, majors[], full }（index.html がログインのときと、窓口の状態が届くたびに覚え直す）
 function authCaps() { try { return JSON.parse(localStorage.getItem('qrdemo.caps') || '{}') || {}; } catch (e) { return {}; } }
+// 全部使えない人（除草・在庫だけ）か。full が無い古い caps は、今までどおり（窓口の返事 limited で直す）
+function authLimited() { return !!authToken() && authCaps().full === false; }
 // パートさん用の共有のスマホが持つ、端末の合言葉（ログインした社員が「このスマホをパートさん用にする」を押すともらえる）
 function deviceToken() { try { return localStorage.getItem('qrdemo.device') || ''; } catch (e) { return ''; } }
 // 読む口（GET）にも合言葉を付ける。無ければ、窓口は返事をしない

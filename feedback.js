@@ -42,7 +42,8 @@
 
   function canUse() {
     if (/[?&]fb=1(&|$)/.test(location.search)) return true;
-    try { return !!(localStorage.getItem('qrdemo.token') && JSON.parse(localStorage.getItem('qrdemo.caps') || '{}').planner); } catch (e) { return false; }
+    // 全部使えない人（caps.full が false。除草・在庫だけ）には出さない（2026-12-01）
+    try { const c = JSON.parse(localStorage.getItem('qrdemo.caps') || '{}'); return !!(localStorage.getItem('qrdemo.token') && c.planner && c.full !== false); } catch (e) { return false; }
   }
   const btn = document.createElement('button');
   btn.type = 'button'; btn.id = 'fbbtn'; btn.textContent = '✎ 意見'; btn.title = '今の画面に書きこんで、直してほしいところを送る';

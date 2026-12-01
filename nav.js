@@ -15,6 +15,7 @@
     stock: 'M3 7l9-4 9 4v10l-9 4-9-4V7zm9-1.8L6.2 7.7 12 10.3l5.8-2.6L12 5.2zM5 9.3v6.4l6 2.7v-6.4L5 9.3zm8 9.1 6-2.7V9.3l-6 2.7v6.4z',
   };
   const ITEMS = [['front', 'メニュー'], ['reg', '登録'], ['find', '調べる'], ['calendar', '予定'], ['weed', '除草', 1], ['stock', '在庫', 1]];   // 3つ目が 1 ＝ ログインした社員だけ
+  const LIM_ITEMS = ['front', 'weed', 'stock'];   // 全部使えない人（除草・在庫だけ。o.lim）に出すもの（2026-12-01）
 
   const css = document.createElement('style');
   css.textContent = `
@@ -57,7 +58,7 @@
     nav.hidden = !o.show;
     document.body.classList.toggle('has-bnav', !!o.show);
     if (!o.show) { nav.innerHTML = ''; return; }
-    nav.innerHTML = '<div class="in">' + ITEMS.filter(x => !x[2] || o.ext).map(x => {
+    nav.innerHTML = '<div class="in">' + ITEMS.filter(x => (!x[2] || o.ext) && (!o.lim || LIM_ITEMS.indexOf(x[0]) >= 0)).map(x => {
       const on = x[0] === o.cur, inner = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="' + ICON[x[0]] + '"/></svg><span>' + x[1] + '</span>';
       return SPA ? '<button type="button" class="it' + (on ? ' on' : '') + '" data-nav="' + x[0] + '"' + (on ? ' aria-current="page"' : '') + '>' + inner + '</button>'
         : '<a class="it" href="index.html' + (x[0] === 'front' ? '' : '?go=' + x[0]) + '">' + inner + '</a>';
@@ -69,7 +70,8 @@
     const start = () => {
       document.body.classList.add('nae-page');
       const part = ls('mode') === 'part', tok = !!ls('token');
-      draw({ show: part || tok || !!ls('device'), ext: tok && !part, cur: '' });
+      let lim = false; try { lim = tok && !part && JSON.parse(ls('caps') || '{}').full === false; } catch (e) {}
+      draw({ show: part || tok || !!ls('device'), ext: tok && !part, lim: lim, cur: '' });
     };
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
   }

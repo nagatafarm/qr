@@ -6,9 +6,9 @@
 <title>なえログ</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="config.js?v=g2"></script>
-<script src="common.js?v=g1"></script>
+<script src="common.js?v=g2"></script>
 <script>window.NAE_SPA = true;</script>
-<script src="nav.js?v=1"></script>
+<script src="nav.js?v=2"></script>
 <script src="weather.js?v=8"></script>
 <style>
   :root { --orange: #d4834a; --orange-d: #9a5320; --orange-l: #fdf5ee; --green: #4f9363; --green-d: #2f6b3a; --green-l: #f0f6f1; --line: #d6e2d8; --gray: #6b6b6b; --red: #c33; --bg: #f6f7f5; }
@@ -626,13 +626,17 @@ function getRole() { return load('role'); }
 function caps() { return isPart() ? {} : authCaps(); }
 function loggedIn() { return !isPart() && !!getName() && !!authToken(); }
 function isPlanner() { return loggedIn() && caps().planner === true; }
+// 全部使えない人（「ログイン」シートの「全部使える」が 〇 でない人）：除草・在庫管理だけ使える（2026-12-01）。
+// caps.full が false のときだけ。full が無い古い caps は今までどおりで、窓口の返事（limited）を受けたら直す（goLimited）
+function limited() { return loggedIn() && authLimited(); }
 function canWish() { return loggedIn() && caps().wish === true; }      // 総務：出勤希望の管理
 function setLogin(r) {      // r ＝ 窓口の返事 { name, token, depts, planner, wish, majors }
   save('mode', ''); save('person', r.name); save('token', r.token);
   saveCaps(r);
 }
 function saveCaps(c) {
-  save('caps', JSON.stringify({ depts: c.depts || [], planner: !!c.planner, wish: !!c.wish, majors: c.majors || [] }));
+  const full = typeof c.full === 'boolean' ? c.full : authCaps().full;   // full（全部使えるか）は、窓口が知らせたときだけ変える。部署から作り直すとき（syncCaps）は前のまま
+  save('caps', JSON.stringify({ depts: c.depts || [], planner: !!c.planner, wish: !!c.wish, majors: c.majors || [], full: full }));
   save('role', c.planner ? PLANNER : 'staff');     // schedule.html は role で計画担当かを見る
 }
 // 「ログアウト」ボタン：確かめてからログアウトし、ログインの画面へ
@@ -1039,7 +1043,47 @@ function refresh() {
   if (queue.length || !document.getElementById('saving').hidden) return;
   if (inSetup || scan || asking) return;       // 担当・名前を選んでいる間、QR を読んでいる間は描き直さない
   if (document.activeElement && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;  // 入力中は描き直さない
-  fetchState().then(s => { server = s; rebuild(); syncCaps(); render(); }).catch(e => { if (e && e.needLogin) gKick(); });
+  if (limited()) return;   // 除草・在庫だけの人は、窓口の状態を読まない（窓口が断る）
+  fetchState().then(s => { server = s; rebuild(); syncCaps(); render(); }).catch(e => { if (e && e.needLogin) gKick(); else if (e && e.limited) goLimited(); });
+}
+// 窓口が「全部使えない人」と答えた：除草・在庫だけの形にする（前に取っておいた計画も消す）
+function goLimited() {
+  if (!loggedIn()) return;
+  saveCaps(Object.assign({}, authCaps(), { full: false }));
+  try { localStorage.removeItem('qrdemo.stateLast'); } catch (e) {}
+  if (scan) stopScan(true);
+  inSetup = false; render();
+}
+// 除草・在庫だけの人：開くたびに、窓口に今の決まりを聞く（「全部使える」に 〇 が付いたら、全部の形に戻す）
+function limitedCheck() {
+  callApi('api=whoami').then(r => {
+    if (r && r.full !== false) { saveCaps(Object.assign({}, authCaps(), { full: true })); location.reload(); }
+  }).catch(e => { if (e && e.needLogin) gKick(); });
+}
+// 除草・在庫だけの人の画面：除草・在庫管理の画面と、それだけを出すメニュー。ほかの画面（?go=…・QR の ?id=…）を開いても、メニューに戻す
+function renderLimited() {
+  if (inSetup) return renderSetup();
+  if (EXT_PAGES.has(page)) return renderExt();
+  if (page !== 'front' || ID) { ID = ''; VIEW = false; page = 'front'; try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+  const who = 'ログイン中：' + getName() + '（' + roleLabel() + '）';
+  document.getElementById('app').innerHTML = `
+    <header class="fronthead"><div><h1>なえログ</h1><div class="sub">除草と在庫管理</div></div>
+      <span class="wx" id="wx" title="藤沢市の天気（Open-Meteo の予報）" hidden></span>
+      ${hbtnsHtml('', true)}${meHtml()}</header>
+    <main style="max-width:520px">
+      <h2 class="grp">使える画面</h2>
+      <div class="two">
+        <button type="button" class="big half weed" data-nav="weed">${ic('weed')}<span class="tx">除草<small>記録・マップ</small></span></button>
+        <button type="button" class="big half stock" data-nav="stock">${ic('stock')}<span class="tx">在庫管理<small>一覧・入庫・出庫</small></span></button>
+      </div>
+      <p class="muted" style="text-align:center;margin-top:16px">${esc(who)}<br>このアカウントで使えるのは、除草と在庫管理です。</p>
+      <h2 class="grp">資料</h2>
+      <div class="docs">
+        <a class="doc" href="help.html">${ic('help')}<span>なえログの使い方</span></a>
+      </div>
+      <p class="muted" style="text-align:center;font-size:11px;margin-top:6px">天気の予報：Open-Meteo</p>
+    </main>`;
+  document.getElementById('bulkbar').hidden = true;
 }
 
 // ---------- Google でログイン（config.js の GOOGLE_CLIENT_ID があるとき）。窓口は Google認証.gs ----------
@@ -1126,14 +1170,14 @@ function renderGSetup() {
       <div class="loginlogo"><img src="logo.png" alt="永田農園" width="120"><div class="appname">なえログ</div></div>
       <div class="card"><div>いまは <b>${esc(getName())}</b> さん（${esc(roleLabel())}）でログインしています。</div>
         <div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="backbtn" id="back" style="margin:0">このまま、もどる</button><button type="button" class="backbtn" id="logout" style="margin:0">ログアウト</button></div></div>
-      <button type="button" class="role part" id="partbtn" style="width:100%;margin-top:14px">このスマホをパートさん用にする<small>共有のスマホ用。ログアウトして、名札の QR を読んだ人として記録する端末になります</small></button>
+      ${limited() ? '' : '<button type="button" class="role part" id="partbtn" style="width:100%;margin-top:14px">このスマホをパートさん用にする<small>共有のスマホ用。ログアウトして、名札の QR を読んだ人として記録する端末になります</small></button>'}
       <p class="muted">ほかの人で使うときは、ログアウトしてから、その人の Google のアカウントでログインします。</p>
     </main>`;
   document.getElementById('bulkbar').hidden = true;
   document.getElementById('back').onclick = () => { inSetup = false; render(); };
   document.getElementById('logout').onclick = () => { logout(); location.reload(); };
   const pb = document.getElementById('partbtn');
-  pb.onclick = () => {
+  if (pb) pb.onclick = () => {
     if (!confirm('このスマホを「パートさん用」にしますか？\n（あなたはログアウトします。社員として使うときは、もう一度ログインします）')) return;
     pb.disabled = true;
     postApi({ action: 'partDevice' }).then(r => {
@@ -1227,7 +1271,7 @@ function navHtml() { return meHtml(); }
 function navSync() {
   if (!window.NaeNav) return;
   const g = { schedule: 'calendar', whiteboard: 'calendar', dayplan: 'calendar', weedmap: 'weed', stockio: 'stock', stocklog: 'stock' };
-  NaeNav.update({ show: !inSetup && (isPart() || loggedIn()) && !!document.querySelector('#app > header'), ext: loggedIn(), cur: g[page] || page });
+  NaeNav.update({ show: !inSetup && (isPart() || loggedIn()) && !!document.querySelector('#app > header'), ext: loggedIn(), lim: limited(), cur: g[page] || page });
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-nav]');
@@ -1245,7 +1289,7 @@ function helpHref() {
 function helpBtn(cls) { return `<a class="hbtn ${cls || ''}" href="${helpHref()}" target="_blank" rel="noopener" title="この画面の使い方">${cls === 'tohelp' ? '？' : '？ 使い方'}</a>`; }
 function hbtnsHtml(extra, noHome, noUser) {
   const user = noUser ? '' : isPart() ? '<button type="button" class="hbtn" id="nextp">次の人</button>' : loggedIn() ? '<button type="button" class="hbtn" id="chg">ログアウト</button>' : '';
-  const late = noHome ? 0 : overdueList().length;   // メニュー以外の画面：予定日を過ぎた作業の数。押すと、メニューのお知らせをひらく
+  const late = noHome || limited() ? 0 : overdueList().length;   // メニュー以外の画面：予定日を過ぎた作業の数。押すと、メニューのお知らせをひらく
   return `<div class="hbtns">${extra || ''}${helpBtn()}${late ? '<button type="button" class="hbtn ntc" id="ntc" title="予定日を過ぎた作業">⚠ ' + late + '</button>' : ''}${user}</div>`;
 }
 // 上の帯：題名の下に今の担当と名前。右に「メニューへ戻る」「一覧へ」と、「担当・名前」（パートさん用のスマホでは「次の人」）
@@ -2156,7 +2200,7 @@ window.addEventListener('popstate', () => {
   const q = new URLSearchParams(location.search);
   ID = q.get('id') || ''; VIEW = q.get('view') === '1';
   page = ID ? (VIEW ? 'find' : 'reg') : EXT_PAGES.has(q.get('go')) ? q.get('go') : q.get('go') === 'find' ? 'find' : q.get('go') === 'reg' ? 'reg' : q.get('go') === 'schedule' ? 'schedule' : q.get('go') === 'calendar' ? 'calendar' : q.get('go') === 'whiteboard' ? 'whiteboard' : q.get('go') === 'dayplan' ? 'dayplan' : 'front';
-  if (state) render();
+  if (state || limited()) render();
 });
 
 // ---------- パートさん用（共有のスマホ）：名札の QR を読んで、その人として記録する ----------
@@ -2576,6 +2620,7 @@ window.addEventListener('resize', () => { const h = document.querySelector('#app
 function renderBody() {
   // 最初の画面をふくめ、どの画面の前にも、まずログイン（ログインの一覧は窓口の状態に入っているので、届くまで待つ）
   if (needLogin()) { if (G_ON) renderGLogin(); else if (state) renderSetup(); return; }
+  if (limited()) return renderLimited();   // 除草・在庫だけの人（窓口の状態は読まない）
   if (EXT_PAGES.has(page)) { if (loggedIn()) return renderExt(); page = 'front'; }   // 除草・在庫管理は、ログインした社員だけ
   if (page === 'schedule' || page === 'calendar' || page === 'whiteboard' || page === 'dayplan') return renderSchedule();   // 窓口の状態を待たずに出す（表は自分で読み込む）
   if (!state) return;
@@ -2604,19 +2649,20 @@ function renderBody() {
 function showMessage(msg) {
   document.getElementById('app').innerHTML = `<header><h1>なえログ</h1></header><main><div class="card">${esc(msg)}</div></main>`;
 }
-if (G_ON && gNeed()) renderGLogin(); else if ((page === 'schedule' || page === 'calendar' || page === 'whiteboard' || page === 'dayplan') && !needLogin()) renderSchedule(); else showMessage('読み込んでいます…');
+if (G_ON && gNeed()) renderGLogin(); else if (limited()) render(); else if ((page === 'schedule' || page === 'calendar' || page === 'whiteboard' || page === 'dayplan') && !needLogin()) renderSchedule(); else showMessage('読み込んでいます…');
 // 前に開いたときの状態をすぐ出し、裏で読み直す（2026-11-23 速さ）。届いたら描き直す
 let started = false;
 function loadLastState() { try { const v = JSON.parse(localStorage.getItem('qrdemo.stateLast') || 'null'); return v && Array.isArray(v.plans) ? v : null; } catch (e) { return null; } }
 function saveLastState(s) { try { localStorage.setItem('qrdemo.stateLast', JSON.stringify(s)); } catch (e) { try { localStorage.removeItem('qrdemo.stateLast'); } catch (e2) {} } }
-if (!(G_ON && gNeed())) { const last = loadLastState(); if (last) start(last); }
-(G_ON && gNeed() ? new Promise(() => {}) : fetchState())   // ログインが要るときは、窓口へ読みに行かない（ログインのあと、読み込み直す）
+if (limited()) limitedCheck();   // 除草・在庫だけの人：窓口の状態は読まない（断られる）。今の決まりだけ聞く
+if (!(G_ON && gNeed()) && !limited()) { const last = loadLastState(); if (last) start(last); }
+(G_ON && gNeed() || limited() ? new Promise(() => {}) : fetchState())   // ログインが要るときは、窓口へ読みに行かない（ログインのあと、読み込み直す）
   .then(s => {
     saveLastState(s);
     if (started) { server = s; if (!server.logs) server.logs = []; rebuild(); syncCaps(); render(); return; }
     start(s);
   })
-  .catch(e => { if (e && e.needLogin) return gKick(); if (!started) showMessage(e.message); });
+  .catch(e => { if (e && e.needLogin) return gKick(); if (e && e.limited) return goLimited(); if (!started) showMessage(e.message); });
 function start(s) {
     started = true;
     server = s; if (!server.logs) server.logs = []; rebuild(); syncCaps();
@@ -2634,6 +2680,6 @@ function start(s) {
 }
 </script>
 <script src="spray.js?v=5"></script>
-<script src="feedback.js?v=2"></script>
+<script src="feedback.js?v=3"></script>
 </body>
 </html>
