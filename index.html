@@ -1127,17 +1127,50 @@ function sbLogin(credential) {
     }
   }).catch(() => {}).then(() => clearTimeout(timer));
 }
+// LINE の中のブラウザか（Google は LINE の中のブラウザでのログインを断る）／Android の Chrome か（別のタブを開かずに、画面の中でログインを出せる＝FedCM）
+const G_UA = navigator.userAgent || '';
+const IN_LINE = /\bLine\//i.test(G_UA);
+const ANDROID_CHROME = /Android/i.test(G_UA) && /Chrome\/\d+/.test(G_UA) && !/; wv\)|\bLine\/|SamsungBrowser|EdgA|OPR\/|FBAN|Instagram/i.test(G_UA);
+// LINE で開いたときに、Chrome（外のブラウザ）で開き直す住所（LINE は openExternalBrowser=1 の付いた住所を外のブラウザで開く）
+function lineOutUrl() {
+  const u = new URL(location.href);
+  u.searchParams.set('openExternalBrowser', '1');
+  return u.toString();
+}
 function gButton() {
   const el = document.getElementById('gbtn');
   if (!el || !window.google || !google.accounts || !google.accounts.id) return;
-  google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: r => gLogin(r && r.credential), auto_select: false, ux_mode: 'popup' });
+  // use_fedcm_for_button / use_fedcm_for_prompt：対応するブラウザ（Android の Chrome など）では、Google の画面を別のタブで開かず、
+  // 画面の下にアカウントを選ぶ枠を出す（初めてのログインで、別のタブが白いまま残る問題を避ける）。対応しないブラウザは今までどおり別のタブ
+  google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: r => gLogin(r && r.credential), auto_select: false, ux_mode: 'popup',
+    use_fedcm_for_button: true, use_fedcm_for_prompt: true, itp_support: true });
   google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ja', width: 280 });
+  // Android の Chrome では、ボタンを押す前から、画面の下にアカウントを選ぶ枠を出す
+  if (ANDROID_CHROME) { try { google.accounts.id.prompt(); } catch (e) {} }
 }
 let gHopped = false;
 function renderGLogin() {
   inSetup = false;
   // 名札の QR をスマホのカメラで読んで開いた（ログインしていない人＝パートさんの自分のスマホ）：その名前で、出勤希望の画面へ
   if (WHO && !gHopped) { gHopped = true; save('person', WHO.slice(0, 40)); location.replace('wish.html'); return; }
+  // LINE の中で開いた：Google のログインはできないので、Chrome（外のブラウザ）で開き直してもらう。1回だけは自分で開き直しを試す
+  if (IN_LINE) {
+    let tried = false;
+    try { tried = sessionStorage.getItem('qrdemo.lineOut') === '1'; sessionStorage.setItem('qrdemo.lineOut', '1'); } catch (e) {}
+    document.getElementById('app').innerHTML = `
+    <main style="max-width:480px" class="loginmain">
+      <div class="loginlogo"><img src="logo.png" alt="永田農園" width="120"><div class="appname">なえログ</div></div>
+      <div class="card" style="text-align:center">
+        <p style="margin:0 0 10px;font-weight:bold">LINE の中では、Google のログインができません</p>
+        <p style="margin:0 0 14px">下のボタンで、Chrome（Safari）で開き直してください。</p>
+        <a style="display:inline-block;text-decoration:none;background:var(--green);color:#fff;font-weight:bold;border-radius:999px;padding:12px 28px;font-size:16px" href="${esc(lineOutUrl())}">Chrome で開く</a>
+        <p class="muted" style="margin:14px 0 0">開かないときは、右上の「︙」→「ブラウザで開く」（または「他のアプリで開く」）を押してください。</p>
+      </div>
+    </main>`;
+    document.getElementById('bulkbar').hidden = true;
+    if (!tried) location.replace(lineOutUrl());
+    return;
+  }
   document.getElementById('app').innerHTML = `
     <main style="max-width:480px" class="loginmain">
       <div class="loginlogo"><img src="logo.png" alt="永田農園" width="120"><div class="appname">なえログ</div></div>
