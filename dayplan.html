@@ -199,6 +199,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); out
 <main id="main"><p class="msg">読み込んでいます…</p></main>
 
 <script>
+// なえログにはめ込まれているとき、最初に表を描いたら（または読めなかったら）、なえログに知らせる（なえログは読み込み中の絵を外す）
+const naelogDrawn = () => { if (window.__naeDrawn || parent === window) return; window.__naeDrawn = 1; try { parent.postMessage({ type: 'naelog-drawn' }, location.origin); } catch (e) {} };
 const MOCK = /[?&]mock=1(&|$)/.test(location.search);
 const DEF_START = 8 * 60;
 let TEIJI = 17 * 60 + 15, BREAKS = [{ s: 12 * 60, e: 13 * 60, name: '昼休み' }, { s: 15 * 60, e: 15 * 60 + 15, name: '休憩' }];
@@ -235,6 +237,7 @@ async function load(d) {
     X = MOCK ? await (await fetch('dp_mock.json', { cache: 'no-store' })).json() : await callApi('api=dayplan&d=' + encodeURIComponent(d) + (OF ? '&of=' + encodeURIComponent(OF) : ''));
   } catch (e) {
     X = null;
+    naelogDrawn();
     document.getElementById('main').innerHTML = `<p class="msg">${esc(e.message || '読み込めませんでした')}</p>`;
     return;
   }
@@ -577,6 +580,7 @@ function toast(m) {
 }
 function draw() {
   if (!X) return;
+  naelogDrawn();
   document.getElementById('t-staff').classList.toggle('on', view === 'staff');
   document.getElementById('t-admin').classList.toggle('on', view === 'admin');
   document.getElementById('spans').hidden = view !== 'staff';

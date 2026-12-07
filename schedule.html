@@ -209,6 +209,8 @@
 <div id="toast"></div>
 
 <script>
+// なえログにはめ込まれているとき、最初に表を描いたら（または読めなかったら）、なえログに知らせる（なえログは読み込み中の絵を外す）
+const naelogDrawn = () => { if (window.__naeDrawn || parent === window) return; window.__naeDrawn = 1; try { parent.postMessage({ type: 'naelog-drawn' }, location.origin); } catch (e) {} };
 // スケジュールの画面：週（金〜木）× 人の表に、作業のカードを並べる。計画担当は、カードを動かして手直しできる
 let sch = null;                    // 窓口から受け取った状態（スケジュール.gs の getSchedule）
 let from = '';                     // 見ている7日間の始まりの日（yyyy-MM-dd。空なら、週の始まりの好みから決める）
@@ -530,6 +532,7 @@ function jobHtml(a) {
 }
 
 function render() {
+  naelogDrawn();
   const people = visiblePeople(), names = people.map(p => p.name);
   groupOf = new Map();
   sch.assigns.forEach(a => { const k = a.id + '|' + a.key + '|' + a.date; groupOf.set(k, (groupOf.get(k) || 0) + 1); });
@@ -990,6 +993,7 @@ function openJobMenu(aid, x, y) {
 }
 
 function showMessage(msg) {
+  if (!/^読み込/.test(msg)) naelogDrawn();
   document.getElementById('app').innerHTML = `<header><h1>人の割り振り表</h1><a href="index.html">メニューへ戻る</a></header><div class="card">${esc(msg)}</div>`;
 }
 showMessage('読み込んでいます…');

@@ -192,6 +192,8 @@
 <svg id="tmp"></svg>
 <div id="toast"></div>
 <script>
+// なえログにはめ込まれているとき、最初に表を描いたら（または読めなかったら）、なえログに知らせる（なえログは読み込み中の絵を外す）
+const naelogDrawn = () => { if (window.__naeDrawn || parent === window) return; window.__naeDrawn = 1; try { parent.postMessage({ type: 'naelog-drawn' }, location.origin); } catch (e) {} };
 const Q = location.search;
 const MOCK = /[?&]mock=1(&|$)/.test(Q), DEMO = /[?&]demo=1(&|$)/.test(Q), TRY = MOCK || DEMO;
 const BIZ = ['播種', 'ポット入れ', '土入れ', '土並べ', '接ぎ木', '鉢上げ', '薬散', 'ラベル差し', '出荷', '店振り', '箱作り', '寄せ植え', '除草', 'その他'];
@@ -325,6 +327,7 @@ function workHtml(day, b) {
     + (open ? `<div class="pls">${w.plans.map(p => `<div class="${p.done ? 'done' : ''}">${esc(p.n)}　<span class="muted">${esc(p.c)}${p.hs ? '・' + esc(p.hs) : ''}${p.q !== '' ? '・' + esc(num(p.q)) + esc(w.u || 'TR') : ''}</span></div>`).join('')}</div>` : '');
 }
 function draw() {
+  naelogDrawn();
   const ed = canEdit();
   document.body.classList.toggle('can', ed);
   const el = document.getElementById('board'), keepX = el.scrollLeft;
@@ -784,7 +787,7 @@ base = MOCK ? '' : addDays(startDay, -1);
   if (last) { stale = true; merge(last); draw(); scrollToDay(startDay); title(); sv('読み直しています…'); }
 }
 load(base).then(() => { if (MOCK) base = S.days[0].key; const first = !document.querySelector('.day'); draw(); if (first) scrollToDay(MOCK ? S.days[0].key : startDay); title(); if (!TRY) sv(''); })
-  .catch(e => { document.getElementById('board').innerHTML = '<p style="padding:16px">' + esc(e.message) + '</p>'; });
+  .catch(e => { naelogDrawn(); document.getElementById('board').innerHTML = '<p style="padding:16px">' + esc(e.message) + '</p>'; });
 // 1分ごとに、見えている所の塊を読み直す（ほかの人の手直しを取り込む。動かしている途中・保存待ちのときは待つ）
 setInterval(async () => {
   if (TRY || document.hidden || dirty.size || saving || sel || link || !S) return;

@@ -340,6 +340,8 @@
 <div id="toast"></div>
 
 <script>
+// なえログにはめ込まれているとき、最初に表を描いたら（または読めなかったら）、なえログに知らせる（なえログは読み込み中の絵を外す）
+const naelogDrawn = () => { if (window.__naeDrawn || parent === window) return; window.__naeDrawn = 1; try { parent.postMessage({ type: 'naelog-drawn' }, location.origin); } catch (e) {} };
 // ===== カレンダー：計画の作業（工程 × 計画）を、月・週で並べる。左のチェックで出す・隠す（Google カレンダーのレイヤと同じ） =====
 const MOCK = /[?&]mock=1(&|$)/.test(location.search);
 function load(k) { try { return localStorage.getItem('qrdemo.' + k) || ''; } catch (e) { return ''; } }
@@ -490,6 +492,7 @@ function ensure(from, to) {
     if (!inflight.has(b) && (!x || Date.now() - x.at > FRESH_MS)) need.push(b);
   }
   need.forEach(b => fetchBlock(b).then(() => draw(true)).catch(e => {
+    naelogDrawn();
     if (Date.now() - lastErr > 5000) { lastErr = Date.now(); toast(e.message, true); }
   }));
 }
@@ -825,6 +828,7 @@ function draw(keepPos) {
   if (a) restoreAnchor(a);
   notes();
   title();
+  if (blocks.size) naelogDrawn();   // 読めた分（覚えていた分を含む）で描けた。読めなかったときは ensure の catch で知らせる
 }
 function anchor() {
   const s = sc();
